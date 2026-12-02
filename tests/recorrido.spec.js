@@ -20,7 +20,7 @@ test.use({ ...devices['Pixel 7'] });
 
 async function completarIncorporacion(page) {
   await page.getByRole('button', { name: /Activar Paso a Paso/ }).click();
-  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: 'Está bien' }).click();
 }
 
 /** Abre la app y, si se pide, entra a TiendaFácil. */
@@ -106,8 +106,10 @@ async function verificarQuePedirAyudaNoTapa(page) {
   expect(choques).toEqual([]);
 }
 
+/** Abre Métricas desde Ajustes (la tecla M se prueba aparte: no funciona mientras se escribe). */
 async function abrirMetricas(page) {
-  await page.locator('body').press('m');
+  await page.locator('#btn-ajustes').click();
+  await page.locator('#btn-metricas').click();
   await expect(page.getByRole('dialog', { name: 'Métricas de la demo' })).toBeVisible();
 }
 
@@ -144,8 +146,10 @@ test('0. La incorporación se completa en máximo 2 toques y no pide contraseña
   await page.getByRole('button', { name: /Activar Paso a Paso/ }).click(); toques++;
 
   await expect(page.getByText('Listo. Usamos la cuenta que ya tienes abierta en este teléfono')).toBeVisible();
+  // Una sola pantalla de permiso, en lenguaje simple
+  await expect(page.locator('#inc-permiso')).toHaveText(/Para ayudarte, miraré tu pantalla solo cuando toques AYUDA\. La borro al tiro y nunca miro tu banco\./);
   await expect(page.locator('#incorporacion input')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Empezar' }).click(); toques++;
+  await page.getByRole('button', { name: 'Está bien' }).click(); toques++;
 
   expect(toques).toBeLessThanOrEqual(2);
   await expect(page.locator('#incorporacion')).toBeHidden();
@@ -281,7 +285,9 @@ test('2. En la pasarela de pago la burbuja se pausa aunque no se haya pedido ayu
 
 test('3. Los campos sensibles aparecen como [OCULTO]', async ({ page }) => {
   await llegarAlPagoSinAsistente(page);
-  await abrirMetricas(page);
+  // Atajo de teclado M para el jurado
+  await page.locator('body').press('m');
+  await expect(page.getByRole('dialog', { name: 'Métricas de la demo' })).toBeVisible();
   const vista = page.locator('#vista-ia');
   await expect(vista).toContainText('[OCULTO]');
   const texto = await vista.textContent();
@@ -330,7 +336,7 @@ test('6. "Ocultar" dice cómo volver y el botón de ayuda retoma el mismo paso',
   await pedirAyudaYElegirZapatillas(page);
   await esperarPaso(page, 2, '#tf-form-busqueda');
   await page.getByRole('button', { name: 'Ocultar' }).click();
-  await expect(page.locator('#tarjeta-texto')).toHaveText('Si me necesitas, toca Pedir ayuda.');
+  await expect(page.locator('#tarjeta-texto')).toHaveText('Si me necesitas, toca AYUDA.');
   await expect(page.locator('#spotlight')).toBeHidden();
   await expect(page.locator('.globo-asistente')).toHaveCount(1);
   await page.locator('#btn-ayuda').click();
@@ -415,6 +421,102 @@ test('8. El botón de ayuda no aparece en el inicio y no tapa ningún botón ni 
   await verificarQuePedirAyudaNoTapa(page);
   await page.locator('#btn-inicio').click();
   await expect(page.locator('#btn-ayuda')).toBeHidden();
+});
+
+test('10. Botón de ayuda: circular de 64–72px, cambia de lado sin arrastrar y se pega al borde al arrastrarlo', async ({ page }) => {
+  await abrirTelefono(page, true);
+  const boton = page.locator('#btn-ayuda');
+  const circulo = await page.locator('.btn-ayuda-circulo').boundingBox();
+  expect(circulo.width).toBeGreaterThanOrEqual(64);
+  expect(circulo.width).toBeLessThanOrEqual(72);
+  expect(Math.abs(circulo.width - circulo.height)).toBeLessThan(1);
+  await expect(page.locator('#btn-ayuda-texto')).toHaveText('AYUDA');
+  expect(parseFloat(await page.locator('#btn-ayuda-texto').evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
+  const pantalla = await page.locator('#contenido').boundingBox();
+  const derecha = await boton.boundingBox();
+  expect(derecha.x + derecha.width / 2).toBeGreaterThan(pantalla.x + pantalla.width / 2); // abajo a la derecha
+
+  // Alternativa sin arrastre: Ajustes → "Botón a la izquierda"
+  await page.locator('#btn-ajustes').click();
+  await page.getByRole('button', { name: 'Botón a la izquierda' }).click();
+  await page.locator('#btn-ajustes-cerrar').click();
+  await expect.poll(async () => {
+    const b = await boton.boundingBox();
+    return b.x + b.width / 2 < pantalla.x + pantalla.width / 2;
+  }).toBe(true);
+  await verificarQuePedirAyudaNoTapa(page);
+
+  // Arrastre opcional con imán: se suelta cerca del centro-derecha y se pega al borde derecho
+  const b = await boton.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pantalla.x + pantalla.width * 0.7, b.y - 200, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => {
+    const r = await boton.boundingBox();
+    return Math.round(pantalla.x + pantalla.width - (r.x + r.width));
+  }).toBeLessThan(30);
+  await verificarQuePedirAyudaNoTapa(page); // si tapara un precio o un botón, se aparta solo
+  // El arrastre no cuenta como toque
+  await expect(page.locator('#tarjeta')).toBeHidden();
+});
+
+test('11. Capturas: se toman solo al pedir ayuda, se borran al tiro y no se guarda ninguna', async ({ page }) => {
+  await abrirTelefono(page, true);
+  await page.locator('#btn-ayuda').click();
+  await expect(page.locator('#mirando')).toBeVisible(); // "Mirando…" junto al botón
+  await expect(page.locator('#tarjeta-texto')).toHaveText('¿Qué quieres comprar?');
+  await expect(page.locator('#mirando')).toBeHidden();
+  await page.getByRole('button', { name: 'Zapatillas', exact: true }).click();
+  await page.locator('#tf-buscar').click();
+  await abrirMetricas(page);
+  const texto = await page.locator('#metricas-lista').textContent();
+  const [, tomadas, borradas, guardadas] = texto.match(/Capturas tomadas: (\d+) · Capturas borradas: (\d+) · Guardadas: (\d+)/);
+  expect(Number(tomadas)).toBeGreaterThan(0);
+  expect(borradas).toBe(tomadas);
+  expect(guardadas).toBe('0');
+});
+
+test('12. Errores con voz calmada: no se ve, página caída y sin señal; los tres se recuperan', async ({ page, context }) => {
+  await abrirTelefono(page, true);
+  await pedirAyudaYElegirZapatillas(page);
+  await esperarPaso(page, 2, '#tf-form-busqueda');
+  const sinTecnicismos = async () => {
+    const texto = await page.locator('#tarjeta-texto').textContent();
+    expect(texto).not.toMatch(/error|404|500|null|undefined|excepción|falló/i);
+    await expect(page.locator('#globo')).not.toHaveClass(/globo-alerta/); // burbuja azul, no de alerta
+  };
+
+  // 1. La IA no ve bien → "Mover por mí" (sin gesto) → vuelve al paso
+  await abrirMetricas(page);
+  await page.getByRole('button', { name: 'La IA no ve bien' }).click();
+  await expect(page.locator('#tarjeta-texto')).toHaveText('No alcanzo a ver bien esa parte. Mueve la pantalla un poquito hacia arriba y la miramos de nuevo.');
+  await sinTecnicismos();
+  await page.getByRole('button', { name: 'Mover por mí' }).click();
+  await esperarPaso(page, 2, '#tf-form-busqueda');
+
+  // 2. Página caída → resalta la flechita redonda → recargar → vuelve al paso
+  await abrirMetricas(page);
+  await page.getByRole('button', { name: 'Página caída' }).click();
+  await expect(page.locator('#tarjeta-texto')).toHaveText('La página de la tienda se quedó pegada, pero quédate tranquila: tu dinero está a salvo. Toquemos la flechita redonda para recargar.');
+  await sinTecnicismos();
+  await expect(page.locator('#spotlight')).toHaveAttribute('data-objetivo', '#tf-recargar');
+  await verificarBurbujaLimpia(page);
+  await page.getByRole('button', { name: /Recargar/ }).click();
+  await esperarPaso(page, 2, '#tf-form-busqueda');
+
+  // 3. Sin señal (evento offline real) → espera → vuelve la conexión → reintenta solo
+  await context.setOffline(true);
+  await expect(page.locator('#tarjeta-texto')).toHaveText('Se me fue la señal un segundo. No te preocupes, dame un momento y lo intentamos otra vez.');
+  await sinTecnicismos();
+  await context.setOffline(false);
+  await esperarPaso(page, 2, '#tf-form-busqueda');
+
+  // Desde el panel: la señal simulada vuelve sola
+  await abrirMetricas(page);
+  await page.getByRole('button', { name: 'Sin señal' }).click();
+  await expect(page.locator('#tarjeta-texto')).toHaveText(/Se me fue la señal/);
+  await esperarPaso(page, 2, '#tf-form-busqueda');
 });
 
 test('9. PWA: manifest correcto e instalable, y funciona sin internet', async ({ page, context }) => {

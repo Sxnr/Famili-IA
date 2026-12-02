@@ -181,6 +181,10 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 }
 .inc-listo { flex: 1; padding: 1.5rem; display: grid; gap: 1rem; align-content: center; text-align: center; }
 .nota-simulado { color: var(--gris); margin: 0; }
+.permiso {
+  margin: 0; text-align: left; font-size: 1.05rem; font-weight: 700;
+  background: #E8EEFC; color: var(--texto); border-radius: 16px; padding: 0.8rem 1rem;
+}
 
 /* ---------- Pantalla de la app abierta ---------- */
 .pantalla-app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -190,7 +194,7 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
   font-size: 0.7rem; padding: 0.15rem 0.75rem;
 }
 /* La burbuja PEDIR AYUDA tiene su propia franja abajo: nunca tapa la tienda */
-.contenido.con-franja-ayuda { --franja-ayuda: 92px; }
+.contenido.con-franja-ayuda { --franja-ayuda: 100px; }
 .contenido.con-franja-ayuda .pantalla-app { padding-bottom: var(--franja-ayuda); }
 /* Mientras guía, hay espacio extra al final para que objetivo y burbuja quepan juntos */
 /* (es un espaciador y no un padding, para que la app pueda achicarse con la zona reservada) */
@@ -224,20 +228,44 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 .app-pap { background: var(--asistente); }
 .app-tf { background: var(--tf-morado); }
 
-/* ---------- Burbuja flotante PEDIR AYUDA (fija, no arrastrable, en su franja) ---------- */
+/* ---------- Botón de ayuda: circular, con micrófono y "AYUDA" ---------- */
+/* Anclado abajo a la derecha (o a la izquierda, desde Ajustes), en su propia franja,
+   respetando las áreas seguras y subiendo sobre el teclado virtual (--teclado). */
 .btn-ayuda {
   position: absolute; z-index: 55;
-  right: 0.75rem; bottom: 10px;
-  display: flex; align-items: center; gap: 0.4rem;
-  min-height: 72px; min-width: 72px; padding: 0.4rem 1.1rem;
-  background: var(--asistente); color: var(--blanco);
-  border: 4px solid var(--blanco);
-  border-radius: 999px;
-  font-size: 1.1rem; font-weight: 900; letter-spacing: 0.04em;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  right: calc(0.75rem + env(safe-area-inset-right));
+  bottom: calc(4px + var(--teclado, 0px));
+  display: grid; justify-items: center; gap: 2px;
+  min-width: 72px; min-height: 72px; padding: 0;
+  background: transparent; border: 0; border-radius: 999px;
+  touch-action: none; /* el arrastre es opcional; el toque funciona siempre */
+  transition: left 0.25s ease-out, right 0.25s ease-out, top 0.25s ease-out;
 }
-.btn-ayuda-pausa { background: var(--ambar); color: var(--texto); border-color: var(--texto); }
-.icono-ayuda { font-size: 1.5rem; }
+.btn-ayuda.lado-izquierda { right: auto; left: calc(0.75rem + env(safe-area-inset-left)); }
+.btn-ayuda.arrastrando { transition: none; }
+.btn-ayuda-circulo {
+  width: 68px; height: 68px; border-radius: 50%; /* ~16% de 412px, dentro de 64–72px */
+  display: grid; place-items: center;
+  background: var(--asistente); color: var(--blanco);
+  border: 3px solid var(--blanco);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.icono-microfono { width: 32px; height: 32px; }
+.btn-ayuda-texto {
+  font-size: 16px; font-weight: 900; letter-spacing: 0.04em; line-height: 1.2;
+  background: var(--asistente); color: var(--blanco);
+  border-radius: 999px; padding: 0 0.5rem;
+}
+.btn-ayuda-pausa .btn-ayuda-circulo { background: var(--ambar); color: var(--texto); border-color: var(--texto); }
+.btn-ayuda-pausa .btn-ayuda-texto { background: var(--ambar); color: var(--texto); }
+
+/* Indicador breve "Mirando…" junto al botón */
+.mirando {
+  position: absolute; z-index: 70; margin: 0;
+  background: var(--asistente); color: var(--blanco);
+  font-size: 16px; font-weight: 700; padding: 0.2rem 0.7rem; border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
 
 /* ---------- Conversación: UNA burbuja del asistente (+ respuesta de la persona) ---------- */
 .conversacion {
@@ -452,6 +480,15 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 .pe-pagina { padding: 1.25rem; background: #F3F4F6; min-height: 100%; }
 .btn-pe { background: #374151; color: var(--blanco); border: 0; font-weight: 700; }
 .pago-ok { font-weight: 700; color: var(--texto); }
+
+/* ---------- Página caída (demo de errores) ---------- */
+.pagina-caida { padding: 1.5rem 1rem; display: grid; gap: 0.75rem; justify-items: start; }
+.btn-recargar {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  background: var(--blanco); color: var(--texto); border: 3px solid var(--texto);
+  border-radius: 999px; font-weight: 800; padding: 0 1.2rem;
+}
+.flecha-recargar { font-size: 1.6rem; line-height: 1; }
 
 /* ---------- Menos movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {

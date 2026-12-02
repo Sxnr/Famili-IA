@@ -42,7 +42,9 @@
           <section id="inc-listo" class="inc-listo" aria-labelledby="inc-listo-titulo" hidden>
             <h1 id="inc-listo-titulo" tabindex="-1">Listo. Usamos la cuenta que ya tienes abierta en este teléfono</h1>
             <p class="nota-simulado">(Simulado: no hay registro, ni correo, ni contraseña)</p>
-            <button type="button" id="inc-empezar" class="btn-asistente btn-enorme">Empezar</button>
+            <!-- Única pantalla de permiso, en lenguaje simple -->
+            <p id="inc-permiso" class="permiso"><span aria-hidden="true">👁</span> Para ayudarte, miraré tu pantalla solo cuando toques AYUDA. La borro al tiro y nunca miro tu banco.</p>
+            <button type="button" id="inc-empezar" class="btn-asistente btn-enorme">Está bien</button>
           </section>
         </div>
 
@@ -58,10 +60,14 @@
 
         <!-- Burbuja flotante de Paso a Paso: solo dentro de la tienda (en pausa en la pasarela de pago).
              Fija abajo a la derecha en su propia franja: nunca tapa contenido. -->
-        <button type="button" id="btn-ayuda" class="btn-ayuda" hidden>
-          <span class="icono-ayuda" aria-hidden="true">✋</span>
-          <span id="btn-ayuda-texto">PEDIR AYUDA</span>
+        <button type="button" id="btn-ayuda" class="btn-ayuda" aria-label="AYUDA" hidden>
+          <span class="btn-ayuda-circulo" aria-hidden="true">
+            <svg class="icono-microfono" viewBox="0 0 24 24" focusable="false"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </span>
+          <span id="btn-ayuda-texto" class="btn-ayuda-texto">AYUDA</span>
         </button>
+        <!-- Indicador breve mientras "mira" la pantalla (captura simulada, se borra al tiro) -->
+        <p id="mirando" class="mirando" role="status" hidden>Mirando…</p>
 
         <!-- Asistente: UNA sola burbuja a la vez. Se vuelve a dibujar desde una plantilla en cada
              paso (la anterior y sus botones se eliminan del DOM). Va junto al objetivo y nunca tapa
@@ -118,6 +124,11 @@
               <button type="button" class="btn-control btn-texto" data-escala="1.2" aria-pressed="false" aria-label="Texto grande">A+</button>
               <button type="button" class="btn-control btn-texto" data-escala="1.4" aria-pressed="false" aria-label="Texto muy grande">A++</button>
             </div>
+            <div class="grupo-control" role="group" aria-labelledby="lado-titulo">
+              <span id="lado-titulo" class="etiqueta-control">Botón de ayuda:</span>
+              <button type="button" class="btn-control btn-lado" data-lado="derecha" aria-pressed="true" aria-label="Botón a la derecha">A la derecha</button>
+              <button type="button" class="btn-control btn-lado" data-lado="izquierda" aria-pressed="false" aria-label="Botón a la izquierda">A la izquierda</button>
+            </div>
             <div class="grupo-control">
               <button type="button" id="btn-voz" class="btn-control" aria-pressed="true">Voz: sí</button>
               <button type="button" id="btn-vibracion" class="btn-control" aria-pressed="true">Vibración: sí</button>
@@ -134,7 +145,13 @@
           <section class="panel-modal" role="dialog" aria-modal="true" aria-labelledby="metricas-titulo">
             <h2 id="metricas-titulo">Métricas de la demo</h2>
             <dl id="metricas-lista" class="metricas-lista"></dl>
-            <h3>Lo que "vería" la IA (campos del formulario)</h3>
+            <div class="grupo-control" role="group" aria-labelledby="simular-titulo">
+              <span id="simular-titulo" class="etiqueta-control">Simular error:</span>
+              <button type="button" class="btn-control" data-simular="vista">La IA no ve bien</button>
+              <button type="button" class="btn-control" data-simular="caida">Página caída</button>
+              <button type="button" class="btn-control" data-simular="senal">Sin señal</button>
+            </div>
+            <h3>Lo que "vería" la IA (campos del formulario; solo en la demo, la app real no lo conserva)</h3>
             <pre id="vista-ia" class="vista-ia" tabindex="0" aria-label="Estructura enviada a la IA"></pre>
             <div class="metricas-acciones">
               <button type="button" id="btn-reiniciar" class="btn-asistente">Reiniciar demo</button>

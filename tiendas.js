@@ -230,12 +230,20 @@
     }[pasoId])
   });
 
+  /** Página "caída" (simula un error de la tienda) con un botón de recargar: la flechita redonda. */
+  function vistaPaginaCaida() {
+    return `<div class="pagina-caida"><h1 tabindex="-1">Esta página no se pudo mostrar</h1>
+      <p>La tienda no respondió.</p>
+      <button type="button" id="tf-recargar" class="btn-recargar" data-accion="recargar">
+        <span class="flecha-recargar" aria-hidden="true">⟳</span> Recargar</button></div>`;
+  }
+
   /* ---------- Motor común de las tiendas ---------- */
 
   function crearEstadoInicial() {
     return {
       pantalla: 'inicio', busqueda: '', productoId: PRODUCTOS[0].id, talla: null,
-      carrito: [], mensaje: '', ofertaVisible: false, pagado: false
+      carrito: [], mensaje: '', ofertaVisible: false, pagado: false, caida: false
     };
   }
 
@@ -244,6 +252,8 @@
     switch (accion) {
       case 'abrir-busqueda':
         return estado; // tocar la caja de búsqueda no cambia la pantalla
+      case 'recargar':
+        return { ...estado, caida: false }; // la página vuelve a cargar donde estaba
       case 'buscar':
         if (!datos.texto.trim()) return { ...estado, mensaje: 'Escribe lo que buscas.' };
         return { ...estado, pantalla: 'resultados', busqueda: datos.texto.trim(), mensaje: '' };
@@ -292,7 +302,9 @@
 
     function dibujar(selectorFoco) {
       contenedor.className = `pagina ${definicion.clase}`;
-      contenedor.innerHTML = definicion.cabecera(estado) + definicion.cuerpo(estado) + definicion.pie(estado);
+      contenedor.innerHTML = estado.caida
+        ? vistaPaginaCaida()
+        : definicion.cabecera(estado) + definicion.cuerpo(estado) + definicion.pie(estado);
       foco(contenedor, selectorFoco);
     }
 
@@ -343,6 +355,12 @@
         estado = { ...estado, ofertaVisible: false };
         dibujar(null);
       },
+      /** Solo para la demo de errores: la página "se queda pegada". */
+      simularCaida() {
+        estado = { ...estado, caida: true };
+        dibujar('h1');
+        alCambiar('caida');
+      },
       destruir() {
         contenedor.removeEventListener('click', alClic);
         contenedor.removeEventListener('submit', alEnviar);
@@ -386,6 +404,7 @@
       estado: () => ({ pantalla: 'inicio' }),
       url: () => 'https://inicio.telefono/',
       cerrarOfertaFalsa() {},
+      simularCaida() {},
       destruir() { contenedor.removeEventListener('click', alClic); contenedor.innerHTML = ''; }
     };
   }

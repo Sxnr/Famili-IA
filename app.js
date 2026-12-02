@@ -13,6 +13,13 @@
  *   estado.pausado      → pasarela de pago / banco (no mira)
  *   estado.escudoActivo → apareció un mensaje falso (modo escudo)
  *   estado.oculto       → la persona tocó "Ocultar"
+ *   estado.errorActivo  → 'vista' | 'caida' | 'senal' (errores con voz calmada, sin códigos)
+ *
+ * Captura (arquitectura real): al tocar AYUDA la app toma una captura interna de la
+ * pantalla, oculta los datos sensibles, se la pasa a la IA, recibe la instrucción y
+ * BORRA la captura de inmediato. Nada se guarda. Nunca captura en la pasarela/banco.
+ * En el prototipo: capturarPantalla() arma la estructura visible (sin imagen) y
+ * borrarCaptura() la elimina; el panel de métricas cuenta tomadas/borradas/guardadas.
  *
  * Regla de oro: el asistente NUNCA toca ni compra por la persona. Solo indica.
  */
@@ -25,6 +32,9 @@
   const MAX_ERRORES = 3;
   const DEMORA_MICROFONO_MS = 1500;
   const DURACION_BURBUJA_BREVE_MS = 6000;
+  const DURACION_MIRANDO_MS = 1000;       // indicador "Mirando…" al tocar AYUDA
+  const DEMORA_SENAL_SIMULADA_MS = 3000;  // en la demo, la señal "vuelve" sola
+  const DESPLAZAMIENTO_MOVER_POR_MI = 160;
   const VIBRACION_ERROR = 120;
   const VIBRACION_ESCUDO = [150, 100, 150];
   const ESCALAS_TEXTO = { '1': '125%', '1.2': '150%', '1.4': '175%' }; // 20px, 24px, 28px
@@ -36,7 +46,10 @@
   const MENSAJES = Object.freeze({
     bienvenida: 'Hola, soy Paso a Paso. Cuando no sepas qué hacer en una tienda, toca el botón azul que dice Pedir ayuda y yo te digo dónde tocar, de a un paso.',
     bienvenidaGlobo: 'Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda.',
-    oculto: 'Si me necesitas, toca Pedir ayuda.',
+    oculto: 'Si me necesitas, toca AYUDA.',
+    errorVista: 'No alcanzo a ver bien esa parte. Mueve la pantalla un poquito hacia arriba y la miramos de nuevo.',
+    errorCaida: 'La página de la tienda se quedó pegada, pero quédate tranquila: tu dinero está a salvo. Toquemos la flechita redonda para recargar.',
+    errorSenal: 'Se me fue la señal un segundo. No te preocupes, dame un momento y lo intentamos otra vez.',
     pregunta: '¿Qué quieres comprar?',
     error: 'Esa no era. No pasa nada, volvamos un paso atrás.',
     familiar: 'No estoy seguro de cómo ayudarte. ¿Quieres llamar a un familiar?',
@@ -55,7 +68,7 @@
     incorporacion: $('#incorporacion'), incChat: $('#inc-chat'), incListo: $('#inc-listo'),
     contenido: $('#contenido'), pantallaApp: $('#pantalla-app'), barraNav: $('#barra-navegacion'),
     pagina: $('#pagina'), url: $('#url'),
-    btnAyuda: $('#btn-ayuda'), btnAyudaTexto: $('#btn-ayuda-texto'),
+    btnAyuda: $('#btn-ayuda'), btnAyudaTexto: $('#btn-ayuda-texto'), mirando: $('#mirando'),
     tarjeta: $('#tarjeta'), plantillaGlobo: $('#plantilla-globo'), plantillaEscudo: $('#plantilla-escudo'),
     spotlight: $('#spotlight'), metricas: $('#metricas'), ajustes: $('#ajustes'),
     metricasLista: $('#metricas-lista'), vistaIa: $('#vista-ia')
@@ -66,8 +79,14 @@
     tienda: null, modo: 'inactivo', indicePaso: 0,
     producto: 'zapatillas', pausado: false, escudoActivo: false, oculto: false,
     selectorActual: null, selectorPermitido: null, ultimaEstructura: null, respuestaPersona: '',
-    vozActiva: true, vibracionActiva: true, ultimoHablado: '', temporizadorMicrofono: null
+    vozActiva: true, vibracionActiva: true, ultimoHablado: '', temporizadorMicrofono: null,
+    errorActivo: null, mirando: false,
+    // Botón de ayuda: lado ('derecha' | 'izquierda') y altura elegida al arrastrarlo (null = abajo)
+    ladoBoton: 'derecha', altoBoton: null
   };
+  // Capturas simuladas: se cuentan las tomadas y las borradas. "guardadas" siempre queda vacío.
+  let capturas = { tomadas: 0, borradas: 0 };
+  const capturasGuardadas = Object.freeze([]);
   let metricas = crearMetricas('');
 
   /* ================= Métricas ================= */
@@ -166,10 +185,28 @@
     return { url, dominio: obtenerDominio(url), elementos };
   }
 
-  /** Lee y oculta los datos sensibles ANTES de "enviar" a la IA. */
+  /**
+   * Captura simulada de la pantalla: solo la estructura visible (sin imagen),
+   * con los datos sensibles ya ocultos. En la app real sería una captura
+   * interna que vive solo en memoria mientras la IA responde.
+   */
+  function capturarPantalla() {
+    capturas = { ...capturas, tomadas: capturas.tomadas + 1 };
+    return { momento: Date.now(), estructura: ocultarCamposSensibles(leerEstructuraPagina()) };
+  }
+
+  /** Borra la captura de inmediato: no queda copia en ningún lado. */
+  function borrarCaptura(captura) {
+    captura.estructura = null;
+    capturas = { ...capturas, borradas: capturas.borradas + 1 };
+  }
+
+  /** Captura → oculta datos → "envía" a la IA → borra la captura. */
   function analizarPagina() {
-    const estructura = ocultarCamposSensibles(leerEstructuraPagina());
-    estado.ultimaEstructura = estructura;
+    const captura = capturarPantalla();
+    const estructura = captura.estructura;
+    borrarCaptura(captura);
+    estado.ultimaEstructura = estructura; // solo lo que la IA ya recibió, sin datos sensibles
     metricas = { ...metricas, camposOcultos: Math.max(metricas.camposOcultos, estructura.camposOcultos) };
     return estructura;
   }
@@ -314,8 +351,11 @@
       return { left, colaX: Math.min(Math.max(centroX - left, 28), ancho - 28) };
     };
 
+    // Si ya estaba en la zona reservada para este mismo objetivo, no se vuelve a desplazar la página
+    const yaReservada = conversacion.dataset.reservaPara && conversacion.dataset.reservaPara === String(ancla);
+    delete conversacion.dataset.reservaPara;
     if (enPagina && modo !== 'pie') {
-      for (const alinearArriba of [false, true]) {
+      for (const alinearArriba of yaReservada ? [false] : [false, true]) {
         mostrarObjetivo(elemento, alinearArriba);
         const zona = ui.pagina.getBoundingClientRect();
         const r = elemento.getBoundingClientRect();
@@ -328,8 +368,9 @@
       }
     }
 
-    // Zona reservada sobre PEDIR AYUDA
+    // Zona reservada sobre el botón AYUDA
     activarReserva(alto);
+    if (typeof ancla === 'string') conversacion.dataset.reservaPara = ancla;
     if (enPagina) mostrarObjetivo(elemento, false);
     const zona = ui.pagina.getBoundingClientRect();
     const top = zona.bottom + COLA;
@@ -404,9 +445,129 @@
     ui.contenido.classList.toggle('con-franja-ayuda', enTienda);
     ui.btnAyuda.hidden = !enTienda || estado.escudoActivo;
     ui.btnAyuda.classList.toggle('btn-ayuda-pausa', Boolean(estado.pausado));
-    ui.btnAyudaTexto.textContent = estado.pausado ? 'EN PAUSA' : 'PEDIR AYUDA';
-    ui.btnAyuda.setAttribute('aria-label', estado.pausado ? 'Paso a Paso en pausa' : 'PEDIR AYUDA');
+    ui.btnAyudaTexto.textContent = estado.pausado ? 'EN PAUSA' : 'AYUDA';
+    ui.btnAyuda.setAttribute('aria-label', estado.pausado ? 'Paso a Paso en pausa' : 'AYUDA');
     ui.contenido.classList.toggle('guiando', estado.modo === 'guiando');
+    if (enTienda) evitarQueElBotonTape();
+  }
+
+  /* ---------- Posición del botón de ayuda ---------- */
+
+  function aplicarPosicionBoton() {
+    const boton = ui.btnAyuda;
+    boton.classList.toggle('lado-izquierda', estado.ladoBoton === 'izquierda');
+    boton.style.top = estado.altoBoton === null ? '' : `${estado.altoBoton}px`;
+    boton.style.bottom = estado.altoBoton === null ? '' : 'auto';
+    boton.style.left = '';
+    boton.style.right = '';
+    document.querySelectorAll('.btn-lado').forEach((b) =>
+      b.setAttribute('aria-pressed', String(b.dataset.lado === estado.ladoBoton)));
+  }
+
+  /** ¿El botón se cruza con un precio, un botón o "Agregar al carrito" visibles? */
+  function botonTapaAlgo() {
+    const a = ui.btnAyuda.getBoundingClientRect();
+    const zona = ui.pagina.getBoundingClientRect();
+    return Array.from(ui.pagina.querySelectorAll('button, input, .precio, .precio-grande')).some((el) => {
+      const r = el.getBoundingClientRect();
+      const visible = { left: r.left, right: r.right, top: Math.max(r.top, zona.top), bottom: Math.min(r.bottom, zona.bottom) };
+      return visible.bottom > visible.top && seCruzan(a, visible);
+    });
+  }
+
+  /**
+   * Alternativa sin arrastre (WCAG 2.5.7): si el botón tapa algo, se aparta solo
+   * al otro lado; si igual tapa, vuelve a su franja de abajo (que nunca tapa nada).
+   */
+  function evitarQueElBotonTape() {
+    if (ui.btnAyuda.hidden || !botonTapaAlgo()) return;
+    estado.ladoBoton = estado.ladoBoton === 'derecha' ? 'izquierda' : 'derecha';
+    aplicarPosicionBoton();
+    if (!botonTapaAlgo()) return;
+    estado.altoBoton = null;
+    aplicarPosicionBoton();
+  }
+
+  function cambiarLadoBoton(lado) {
+    estado.ladoBoton = lado;
+    estado.altoBoton = null;
+    aplicarPosicionBoton();
+    colocarBurbuja();
+  }
+
+  /** Teclado virtual (visualViewport) y giro del teléfono: el botón sube sobre el teclado. */
+  function ajustarAlTeclado() {
+    const vista = window.visualViewport;
+    const teclado = vista ? Math.max(0, window.innerHeight - vista.height - vista.offsetTop) : 0;
+    ui.contenido.style.setProperty('--teclado', `${teclado > 80 ? Math.round(teclado) : 0}px`);
+    aplicarPosicionBoton();
+    evitarQueElBotonTape();
+  }
+
+  /*
+   * Arrastre OPCIONAL con efecto imán: si la persona lo arrastra, al soltarlo se
+   * pega suavemente al borde izquierdo o derecho más cercano. Nunca es necesario:
+   * en Ajustes se elige el lado con un toque.
+   */
+  let arrastre = null;
+  let ignorarProximoClic = false;
+
+  function alEmpezarArrastre(evento) {
+    arrastre = { x: evento.clientX, y: evento.clientY, activo: false };
+  }
+
+  function alArrastrar(evento) {
+    if (!arrastre) return;
+    const distancia = Math.hypot(evento.clientX - arrastre.x, evento.clientY - arrastre.y);
+    if (!arrastre.activo && distancia < 12) return;
+    if (!arrastre.activo) {
+      arrastre.activo = true;
+      ui.btnAyuda.classList.add('arrastrando');
+      ui.btnAyuda.setPointerCapture(evento.pointerId);
+    }
+    const c = ui.contenido.getBoundingClientRect();
+    const b = ui.btnAyuda.getBoundingClientRect();
+    Object.assign(ui.btnAyuda.style, {
+      left: `${evento.clientX - c.left - b.width / 2}px`, right: 'auto',
+      top: `${evento.clientY - c.top - b.height / 2}px`, bottom: 'auto'
+    });
+  }
+
+  function alSoltarArrastre(evento) {
+    if (!arrastre) return;
+    const eraArrastre = arrastre.activo;
+    arrastre = null;
+    if (!eraArrastre) return;
+    // El clic que sigue al arrastre no cuenta; si no llega (se soltó fuera), el aviso caduca solo
+    ignorarProximoClic = true;
+    window.setTimeout(() => { ignorarProximoClic = false; }, 0);
+    ui.btnAyuda.classList.remove('arrastrando');
+    const c = ui.contenido.getBoundingClientRect();
+    const b = ui.btnAyuda.getBoundingClientRect();
+    const zona = ui.pagina.getBoundingClientRect();
+    estado.ladoBoton = evento.clientX < c.left + c.width / 2 ? 'izquierda' : 'derecha';
+    const top = Math.min(Math.max(b.top - c.top, zona.top - c.top), c.height - b.height - 8);
+    estado.altoBoton = Math.round(top);
+    aplicarPosicionBoton();
+    evitarQueElBotonTape();
+    colocarBurbuja();
+  }
+
+  /** Indicador breve "Mirando…" junto al botón (o al ícono del inicio) mientras se analiza la captura. */
+  function mostrarMirando(ancla, luego) {
+    const elemento = resolverAncla(ancla) || ui.btnAyuda;
+    const r = elemento.getBoundingClientRect();
+    const c = ui.contenido.getBoundingClientRect();
+    estado.mirando = true;
+    ui.mirando.hidden = false;
+    const ancho = ui.mirando.offsetWidth;
+    ui.mirando.style.top = `${Math.max(4, r.top - c.top - ui.mirando.offsetHeight - 6)}px`;
+    ui.mirando.style.left = `${Math.min(Math.max(4, r.left - c.left + r.width / 2 - ancho / 2), c.width - ancho - 4)}px`;
+    window.setTimeout(() => {
+      estado.mirando = false;
+      ui.mirando.hidden = true;
+      luego();
+    }, DURACION_MIRANDO_MS);
   }
 
   /** Dónde "vive" el asistente en la pantalla actual: la burbuja flotante o el ícono de inicio. */
@@ -419,6 +580,15 @@
   /** Elimina del DOM la burbuja anterior (y sus botones) y dibuja una nueva desde la plantilla. */
   function dibujarDesdePlantilla(plantilla) {
     window.clearTimeout(temporizadorBreve);
+    // El escudo es un alertdialog: no debe quedar dentro de una región "status"
+    const esEscudo = plantilla === ui.plantillaEscudo;
+    if (esEscudo) {
+      ui.tarjeta.removeAttribute('role');
+      ui.tarjeta.removeAttribute('aria-live');
+    } else {
+      ui.tarjeta.setAttribute('role', 'status');
+      ui.tarjeta.setAttribute('aria-live', 'polite');
+    }
     ui.tarjeta.replaceChildren(plantilla.content.cloneNode(true));
     ui.tarjeta.hidden = false;
     ui.tarjeta.classList.remove('aparecer');
@@ -503,12 +673,22 @@
 
   function alTocarPedirAyuda() {
     const app = estado.tienda;
-    if (!app || !(app.esTienda || app.esInicio)) return;
+    if (ignorarProximoClic) { ignorarProximoClic = false; return; } // venía de un arrastre
+    if (!app || !(app.esTienda || app.esInicio) || estado.mirando) return;
     if (estado.escudoActivo) return parte('btn-escudo-cerrar').focus();
     estado.oculto = false;
+    // En la pasarela de pago / banco: nunca se captura la pantalla
     if (estado.pausado || esDominioProtegido(app.url())) return pausarPorPrivacidad();
-    if (estado.modo === 'guiando') return mostrarPasoActual({ hablarDeNuevo: true });
-    preguntarQueComprar();
+    if (!navigator.onLine) return sinSenal();
+    mostrarMirando(anclaDelAsistente(), () => {
+      // Si mientras "miraba" la persona llegó a la pasarela o cambió de app, no se captura nada
+      const actual = estado.tienda;
+      if (!actual || !(actual.esTienda || actual.esInicio)) return;
+      if (estado.pausado || esDominioProtegido(actual.url())) return pausarPorPrivacidad();
+      analizarPagina(); // captura → oculta datos → IA → borra la captura
+      if (estado.modo === 'guiando') mostrarPasoActual({ hablarDeNuevo: true });
+      else preguntarQueComprar();
+    });
   }
 
   function preguntarQueComprar() {
@@ -617,6 +797,8 @@
     if (veniaDePausa && estado.modo !== 'guiando') ocultarTarjeta();
     actualizarBurbuja();
     if (!app.esTienda && !app.esInicio) return;
+    if (app.estado().caida) return paginaCaida();
+    if (estado.errorActivo === 'caida') return recuperarDeError();
     const estructura = analizarPagina();
     const guiando = estado.modo === 'guiando';
     const avanzo = guiando && avanzarSiCorresponde(accion);
@@ -724,6 +906,80 @@
     else estado.modo = 'inactivo';
     mostrarTarjeta({ texto: MENSAJES.oculto, conAcciones: false, ancla: anclaDelAsistente(), breve: true });
     hablar(MENSAJES.oculto);
+  }
+
+  /* ================= Errores: voz calmada, sin códigos y sin culpar a la persona ================= */
+  // Usan la burbuja azul (no la de alerta): no son peligros.
+
+  /** Después de un error, todo vuelve a donde estaba. */
+  function recuperarDeError() {
+    estado.errorActivo = null;
+    if (estado.modo === 'guiando') {
+      analizarPagina();
+      mostrarPasoActual();
+    } else if (estado.modo === 'preguntando') {
+      preguntarQueComprar(); // se vuelve a hacer la misma pregunta
+    } else {
+      ocultarTarjeta();
+      ocultarResaltado();
+    }
+  }
+
+  /** 1. La IA no entiende la pantalla (zoom o imagen cortada). "Mover por mí" evita el gesto. */
+  function errorNoSeVe() {
+    estado.errorActivo = 'vista';
+    ocultarResaltado();
+    mostrarTarjeta({
+      texto: MENSAJES.errorVista, ancla: anclaDelAsistente(),
+      opciones: [{ etiqueta: 'Mover por mí', alTocar: moverPorMi }]
+    });
+    hablar(MENSAJES.errorVista);
+  }
+
+  function moverPorMi() {
+    ui.pagina.scrollTop += DESPLAZAMIENTO_MOVER_POR_MI;
+    recuperarDeError();
+  }
+
+  /** 2. La página de la tienda se cayó: se resalta la flechita redonda para recargar. */
+  function paginaCaida() {
+    estado.errorActivo = 'caida';
+    estado.selectorActual = '#tf-recargar'; // durante la guía, solo ese toque está permitido
+    estado.selectorPermitido = null;
+    mostrarTarjeta({ texto: MENSAJES.errorCaida, ancla: '#tf-recargar' });
+    resaltar('#tf-recargar');
+    hablar(MENSAJES.errorCaida);
+  }
+
+  /** 3. Sin internet o falla de la app: se reintenta solo cuando vuelve la conexión. */
+  function sinSenal() {
+    if (estado.escudoActivo) return; // la alerta de estafa es más importante: no se reemplaza
+    estado.errorActivo = 'senal';
+    ocultarResaltado();
+    mostrarTarjeta({ texto: MENSAJES.errorSenal, conAcciones: false, ancla: anclaDelAsistente() });
+    hablar(MENSAJES.errorSenal);
+  }
+
+  function alVolverLaSenal() {
+    if (estado.errorActivo === 'senal') recuperarDeError();
+  }
+
+  function alPerderLaSenal() {
+    const enUso = estado.modo === 'guiando' || estado.modo === 'preguntando';
+    if (enUso && !estado.pausado && !ui.pantallaApp.hidden) sinSenal();
+  }
+
+  /** Botones "Simular error" del panel de métricas (para el jurado). */
+  function simularError(tipo) {
+    cerrarModal(ui.metricas);
+    if (tipo === 'vista') return errorNoSeVe();
+    if (tipo === 'senal') {
+      sinSenal();
+      window.setTimeout(alVolverLaSenal, DEMORA_SENAL_SIMULADA_MS); // en la demo, la señal vuelve sola
+      return;
+    }
+    if (!estado.tienda.esTienda) abrirApp('tiendafacil');
+    estado.tienda.simularCaida();
   }
 
   /* ================= Privacidad: pausa en la pasarela de pago ================= */
@@ -841,7 +1097,8 @@
       ['Llamadas a familiar (simuladas)', String(m.llamadasFamiliar)],
       ['Modo escudo mostrado', m.escudoMostrado ? 'Sí' : 'No'],
       ['Cayó en el mensaje falso', m.cayoEnFalso ? 'Sí (bloqueado)' : 'No'],
-      ['Datos ocultos', `${m.camposOcultos} campos`]
+      ['Datos ocultos', `${m.camposOcultos} campos`],
+      ['Capturas', `Capturas tomadas: ${capturas.tomadas} · Capturas borradas: ${capturas.borradas} · Guardadas: ${capturasGuardadas.length}`]
     ];
     ui.metricasLista.replaceChildren(...filas.flatMap(([t, v]) => filaMetrica(t, v)));
     const campos = estado.ultimaEstructura
@@ -911,6 +1168,7 @@
     cerrarModal(ui.metricas);
     cerrarAsistente();
     metricas = crearMetricas('');
+    capturas = { tomadas: 0, borradas: 0 };
     abrirApp('inicio');
   }
 
@@ -957,6 +1215,15 @@
     $('#inc-enlace').addEventListener('click', abrirEnlaceDelFamiliar);
     $('#inc-empezar').addEventListener('click', terminarIncorporacion);
     ui.btnAyuda.addEventListener('click', alTocarPedirAyuda);
+    ui.btnAyuda.addEventListener('pointerdown', alEmpezarArrastre);
+    ui.btnAyuda.addEventListener('pointermove', alArrastrar);
+    ui.btnAyuda.addEventListener('pointerup', alSoltarArrastre);
+    ui.btnAyuda.addEventListener('pointercancel', () => { arrastre = null; ui.btnAyuda.classList.remove('arrastrando'); });
+    document.querySelectorAll('.btn-lado').forEach((b) => b.addEventListener('click', () => cambiarLadoBoton(b.dataset.lado)));
+    document.querySelectorAll('[data-simular]').forEach((b) => b.addEventListener('click', () => simularError(b.dataset.simular)));
+    window.addEventListener('online', alVolverLaSenal);
+    window.addEventListener('offline', alPerderLaSenal);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', ajustarAlTeclado);
     ui.tarjeta.addEventListener('click', alClicEnBurbuja);
     $('#btn-inicio').addEventListener('click', volverAlInicio);
     $('#btn-ajustes').addEventListener('click', () => abrirModal(ui.ajustes, '#btn-ajustes-cerrar'));
@@ -972,7 +1239,12 @@
     }));
     ui.pagina.addEventListener('click', alClicEnPagina, true); // fase de captura: antes que la app
     document.addEventListener('keydown', alPresionarTecla);
-    window.addEventListener('resize', () => reubicarResaltado());
+    window.addEventListener('resize', () => {
+      ajustarAlTeclado();
+      aplicarPosicionBoton(); // también al girar el teléfono
+      evitarQueElBotonTape();
+      reubicarResaltado();
+    });
   }
 
   conectarEventos();
