@@ -12,6 +12,24 @@ const path = require('path');
 const RAIZ = path.resolve(__dirname, '..');
 const URL_APP = 'file://' + path.join(RAIZ, 'index.html');
 const URL_IA = 'https://ia.prueba.local/ayuda';
+
+/** Servidor local mínimo (para lo que file:// no permite: service worker, leer guion.json, canvas). */
+async function levantarServidor() {
+  const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
+  const servidor = http.createServer((pedido, respuesta) => {
+    const ruta = decodeURIComponent(new URL(pedido.url, 'http://x').pathname);
+    const archivo = path.join(RAIZ, ruta === '/' ? 'index.html' : ruta);
+    if (!archivo.startsWith(RAIZ) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) {
+      respuesta.writeHead(404);
+      respuesta.end();
+      return;
+    }
+    respuesta.writeHead(200, { 'Content-Type': tipos[path.extname(archivo)] || 'application/octet-stream' });
+    fs.createReadStream(archivo).pipe(respuesta);
+  });
+  await new Promise((listo) => servidor.listen(0, '127.0.0.1', listo));
+  return { base: `http://127.0.0.1:${servidor.address().port}/`, cerrar: () => servidor.close() };
+}
 const TOTAL_PASOS = 10;
 
 test.use({ ...devices['Pixel 7'] });
@@ -174,7 +192,7 @@ test('0. Incorporación en 2 toques, con un único permiso y sin contraseña ni 
   await expect(page.locator('#incorporacion input')).toHaveCount(0);
   await page.getByRole('button', { name: 'Está bien' }).click();
   await expect(page.locator('#incorporacion')).toBeHidden();
-  await expect(page.locator('.icono-app')).toHaveText(['Pedir ayuda', 'TiendaFácil']);
+  await expect(page.locator('.icono-app')).toHaveText(['Pedir ayuda', 'TiendaFácil', 'Tienda real (prueba)']);
   await expect(page.locator('.chat-contacto')).toHaveText('Sofía (tu nieta)');
   await expect(page.locator('#btn-ayuda')).toBeHidden();
   await expect(page.locator('#tarjeta-texto')).toHaveText('Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda.');
@@ -622,7 +640,6 @@ test('14. "Esa no era" solo con una instrucción vigente, sobre un elemento inte
 test('15. Franja dinámica: "IA de respaldo" sin servidor y "IA real" cuando responde el Worker', async ({ page }) => {
   await prepararIA(page, 'responde');
   await abrirTelefono(page, true);
-  await expect(page.locator('#franja')).toHaveText('Prototipo · datos ficticios · IA real'); // hay servidor configurado
   await pedirAyudaPorPrimeraVez(page); // la IA "falla" → respaldo
   await expect(page.locator('#tarjeta-progreso')).toHaveText(`Paso 2 de ${TOTAL_PASOS}`);
   await expect(page.locator('#franja')).toHaveText('Prototipo · datos ficticios · IA de respaldo');
@@ -662,5 +679,68 @@ test('16. Scroll: el objetivo y el título quedan a la vista; Métricas no queda
   expect(visibleEnPanel).toBe(true);
   for (const nombre of ['La IA no ve bien', 'Página caída', 'Sin señal']) {
     await expect(page.getByRole('button', { name: nombre })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('17. Tienda real (prueba): avanza al tocar la caja de la IA, usa guion.json si la API falla y nunca envía el pago', async ({ page }) => {
+  test.setTimeout(60000);
+  await prepararIA(page, 'responde');
+  const servidor = await levantarServidor();
+  try {
+    await page.goto(servidor.base);
+    await completarIncorporacion(page);
+    await page.locator('#app-real').click();
+    await expect(page.locator('.rotulo-real')).toHaveText('Captura real de una app de tienda · usada para prueba');
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
+    await expect(page.locator('#btn-ayuda')).toBeVisible();
+    await expect(page.locator('#real-zona')).toBeHidden(); // sin AYUDA no hay nada tocable
+
+    // 1) Con IA: la caja devuelta se resalta, se lee y se vuelve tocable
+    await page.evaluate(() => {
+      window.__respuestaIA = { paso: 'buscar', texto: 'Toca la barra gris de arriba.', elementoId: null, confianza: 0.9, tipoMensaje: 'instruccion', caja: { x: 0.06, y: 0.08, ancho: 0.88, alto: 0.07 } };
+    });
+    await pedirAyudaPorPrimeraVez(page);
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra gris de arriba.');
+    await expect(page.locator('#spotlight')).toHaveAttribute('data-objetivo', '#real-zona');
+    const enviada = await page.evaluate(() => window.__llamadasIA.at(-1));
+    expect(enviada.modo).toBe('captura-real');
+    expect(enviada.elementos).toEqual([]);
+    expect(enviada.imagen.startsWith('/9j/')).toBe(true);
+    expect(enviada.objetivo).toBe('zapatillas');
+    // Tocar fuera de la caja: "Esa no era" y no avanza
+    const caja = await page.locator('#real-imagen').boundingBox();
+    await page.locator('#real-imagen').click({ position: { x: caja.width / 2, y: caja.height * 0.6 } });
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Esa no era. Toca AYUDA y lo vemos de nuevo.');
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
+    await expect(page.locator('#real-zona')).toBeHidden(); // tras el error, ya no es tocable
+    await tocarAyuda(page);
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra gris de arriba.');
+    await expect(page.locator('#real-zona')).toBeVisible();
+    await tocarCorrecto(page, page.locator('#real-zona'));
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /02-buscar\.jpg$/);
+
+    // 2) La API falla → respaldo con capturas-reales/guion.json, la demo sigue igual
+    await page.evaluate(() => { window.__respuestaIA = null; });
+    const guion = JSON.parse(fs.readFileSync(path.join(RAIZ, 'capturas-reales', 'guion.json'), 'utf8')).capturas;
+    for (let i = 1; i <= 5; i++) {
+      await tocarAyuda(page);
+      await expect(page.locator('#tarjeta-texto')).toHaveText(guion[i].texto);
+      await expect(page.locator('#franja')).toHaveText('Prototipo · datos ficticios · IA de respaldo');
+      await tocarCorrecto(page, page.locator('#real-zona'));
+      await expect(page.locator('#real-imagen')).toHaveAttribute('src', new RegExp(`${guion[i + 1].archivo.replace('.', '\\.')}$`));
+    }
+
+    // 3) 07-pago: AYUDA no envía nada
+    const llamadasAntes = await page.evaluate(() => window.__llamadasIA.length);
+    await expect(page.locator('#btn-ayuda')).toHaveText(/EN PAUSA/);
+    await tocarAyuda(page);
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Aquí no miro. Recuerda: nunca compartas tu clave con nadie.');
+    await expect(page.locator('#globo-alerta-titulo')).toHaveText(/Cuidado/);
+    expect(await page.evaluate(() => window.__llamadasIA.length)).toBe(llamadasAntes);
+    const c = await capturas(page);
+    expect(c.tomadas).toBe(c.borradas);
+    expect(c.guardadas).toBe(0);
+  } finally {
+    servidor.cerrar();
   }
 });

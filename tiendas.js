@@ -373,11 +373,13 @@
 
   const DIBUJOS_APPS = {
     pasoapaso: '<g fill="#FFFFFF"><rect x="17" y="28" width="32" height="26" rx="10"/><rect x="17" y="12" width="7" height="24" rx="3.5"/><rect x="25.5" y="8" width="7" height="26" rx="3.5"/><rect x="34" y="10" width="7" height="24" rx="3.5"/><rect x="42" y="16" width="7" height="20" rx="3.5"/><rect x="6" y="30" width="7" height="20" rx="3.5" transform="rotate(-35 9.5 40)"/></g>',
-    tiendafacil: '<path d="M14 20h36l-4 32H18z" fill="#FFFFFF"/><path d="M24 22v-6a8 8 0 0 1 16 0v6" stroke="#FFFFFF" stroke-width="4" fill="none"/>'
+    tiendafacil: '<path d="M14 20h36l-4 32H18z" fill="#FFFFFF"/><path d="M24 22v-6a8 8 0 0 1 16 0v6" stroke="#FFFFFF" stroke-width="4" fill="none"/>',
+    real: '<rect x="18" y="6" width="28" height="52" rx="5" fill="none" stroke="#FFFFFF" stroke-width="4"/><rect x="24" y="14" width="16" height="30" fill="#FFFFFF"/><circle cx="32" cy="51" r="2.5" fill="#FFFFFF"/>'
   };
   const APPS = [
     { id: 'pasoapaso', nombre: 'Pedir ayuda', clase: 'app-pap' },
-    { id: 'tiendafacil', nombre: 'TiendaFácil', clase: 'app-tf' }
+    { id: 'tiendafacil', nombre: 'TiendaFácil', clase: 'app-tf' },
+    { id: 'real', nombre: 'Tienda real (prueba)', clase: 'app-real' }
   ];
 
   function vistaIconoApp(app) {
@@ -409,11 +411,96 @@
     };
   }
 
+  /* ---------- Modo "Tienda real (prueba)": capturas de una app de tienda real ---------- */
+  // Las imágenes están en capturas-reales/ (01-inicio.jpg ... 07-pago.jpg). La 07 es el pago:
+  // se muestra como pasarela protegida, así que AYUDA nunca la envía a la IA.
+  const CAPTURAS_REALES = Object.freeze([
+    '01-inicio', '02-buscar', '03-resultados', '04-producto', '05-talla', '06-carrito', '07-pago'
+  ]);
+
+  function montarTiendaReal(contenedor, alCambiar) {
+    let indice = 0;
+    let caja = null;
+
+    function dibujar() {
+      const nombre = CAPTURAS_REALES[indice];
+      contenedor.className = 'pagina tienda-real';
+      contenedor.innerHTML = `<p class="rotulo-real">Captura real de una app de tienda · usada para prueba</p>
+        <div class="real-area"><div class="real-pantalla" data-toque-real="true">
+          <img id="real-imagen" class="real-imagen" src="capturas-reales/${nombre}.jpg"
+            alt="Captura de prueba ${indice + 1} de ${CAPTURAS_REALES.length}: ${nombre.slice(3)}">
+          <button type="button" id="real-zona" class="real-zona" data-accion="siguiente" aria-label="Tocar aquí" hidden></button>
+        </div></div>`;
+      const imagen = contenedor.querySelector('#real-imagen');
+      // El marco toma la proporción real de la imagen, así la caja (0-1) calza exacto
+      const ajustar = () => { if (imagen.naturalWidth) imagen.parentElement.style.aspectRatio = `${imagen.naturalWidth} / ${imagen.naturalHeight}`; };
+      if (imagen.complete) ajustar(); else imagen.addEventListener('load', ajustar, { once: true });
+    }
+
+    function alClic(evento) {
+      if (!evento.target.closest('#real-zona') || indice >= CAPTURAS_REALES.length - 1) return;
+      indice += 1; // simula navegar la app real: pasa a la siguiente captura
+      caja = null;
+      dibujar();
+      alCambiar('siguiente');
+    }
+
+    return {
+      id: 'real', nombre: 'Tienda real (prueba)', esTienda: true, esCapturaReal: true,
+      iniciar() {
+        contenedor.addEventListener('click', alClic);
+        dibujar();
+        alCambiar(null);
+      },
+      estado: () => ({ pantalla: CAPTURAS_REALES[indice], indice, caja }),
+      url: () => (indice === CAPTURAS_REALES.length - 1
+        ? 'https://pasarela-ficticia.cl/real/07-pago' // pago: zona protegida, no se mira
+        : `https://tienda-real.prueba/${CAPTURAS_REALES[indice]}`),
+      archivoActual: () => `${CAPTURAS_REALES[indice]}.jpg`,
+      /** Hace tocable (y visible) la zona donde hay que tocar, en proporciones 0-1 de la imagen. */
+      mostrarZona(nuevaCaja) {
+        caja = nuevaCaja;
+        const zona = contenedor.querySelector('#real-zona');
+        Object.assign(zona.style, {
+          left: `${caja.x * 100}%`, top: `${caja.y * 100}%`, width: `${caja.ancho * 100}%`, height: `${caja.alto * 100}%`
+        });
+        zona.hidden = false;
+        return zona;
+      },
+      /** JPEG (máx. 720px, calidad 0.7) de la captura en pantalla, solo en memoria. null si no se puede. */
+      async capturaEnBase64() {
+        if (indice === CAPTURAS_REALES.length - 1) return null; // la captura del pago nunca sale del teléfono
+        const imagen = contenedor.querySelector('#real-imagen');
+        await imagen.decode();
+        let lienzo = document.createElement('canvas');
+        const escala = Math.min(1, 720 / imagen.naturalWidth);
+        lienzo.width = Math.round(imagen.naturalWidth * escala);
+        lienzo.height = Math.round(imagen.naturalHeight * escala);
+        const contexto = lienzo.getContext('2d');
+        contexto.fillStyle = '#FFFFFF';
+        contexto.fillRect(0, 0, lienzo.width, lienzo.height);
+        contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        try {
+          return lienzo.toDataURL('image/jpeg', 0.7).split(',')[1];
+        } finally {
+          contexto.clearRect(0, 0, lienzo.width, lienzo.height);
+          lienzo.width = 0;
+          lienzo.height = 0;
+          lienzo = null;
+        }
+      },
+      cerrarOfertaFalsa() {},
+      simularCaida() {},
+      destruir() { contenedor.removeEventListener('click', alClic); contenedor.innerHTML = ''; }
+    };
+  }
+
   const DEFINICIONES = { tiendafacil: tiendaFacil }; // otra tienda: ver futuro/mercadosur.js
 
   /** Monta una app del teléfono. Llamar a .iniciar() después de guardar la referencia. */
   function montar(idApp, contenedor, alCambiar, opciones) {
     if (idApp === 'inicio') return montarInicio(contenedor, alCambiar, opciones || {});
+    if (idApp === 'real') return montarTiendaReal(contenedor, alCambiar);
     return montarTienda(DEFINICIONES[idApp], contenedor, alCambiar);
   }
 

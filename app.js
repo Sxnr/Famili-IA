@@ -34,7 +34,8 @@
   const VIBRACION_ESCUDO = [150, 100, 150];
   const ESCALAS_TEXTO = { '1': '125%', '1.2': '150%', '1.4': '175%' }; // 20px, 24px, 28px
   const SELECTOR_ENFOCABLE = 'input:not([type="hidden"]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  const SELECTOR_INTERACTIVO = 'button, a, input, select, textarea, [data-accion], [data-abrir-app]';
+  // En el modo tienda real, tocar cualquier parte de la captura también cuenta como "tocar la tienda"
+  const SELECTOR_INTERACTIVO = 'button, a, input, select, textarea, [data-accion], [data-abrir-app], [data-toque-real]';
   const COLA = 16;
   const MARGEN = 8;
   const PRODUCTO_POR_DEFECTO = 'lo que buscas';
@@ -670,7 +671,8 @@
 
   /** Franja superior: dice si la última ayuda vino de la IA real o del respaldo local. */
   function actualizarFranja() {
-    const conIA = estado.ultimaFuente ? estado.ultimaFuente === 'IA real' : Boolean(window.PASO_CONFIG && window.PASO_CONFIG.urlIA);
+    const hayFuncion = Boolean(window.PASO_CONFIG && window.PASO_CONFIG.urlIA) && window.location.protocol === 'https:';
+    const conIA = estado.ultimaFuente ? estado.ultimaFuente === 'IA real' : hayFuncion;
     ui.franja.textContent = `Prototipo · datos ficticios · ${conIA ? 'IA real' : 'IA de respaldo'}`;
   }
 
@@ -766,6 +768,7 @@
   async function pedirAyuda(peticion, respuestaPersona) {
     const app = estado.tienda;
     if (esDominioProtegido(app.url())) return mostrarPausa(); // nunca en la pasarela
+    if (app.esCapturaReal) return pedirAyudaCapturaReal(peticion, respuestaPersona);
     estado.peticion = peticion;
     estado.respuestaPersona = respuestaPersona || '';
     estado.modo = 'inactivo';
@@ -809,6 +812,71 @@
     } catch (error) {
       // Algo inesperado: AYUDA nunca queda bloqueado y la persona recibe un mensaje calmado
       borrarCaptura(captura);
+      sinSenal();
+    } finally {
+      if (estado.mirando) mostrarMirando(false);
+    }
+  }
+
+  /* ---------- Modo "Tienda real (prueba)" ---------- */
+
+  let guionCapturasReales = null;
+
+  /** Respaldo sin IA: capturas-reales/guion.json (dónde tocar y qué decir en cada captura). */
+  async function cargarGuionCapturasReales() {
+    if (guionCapturasReales) return guionCapturasReales;
+    try {
+      const respuesta = await fetch('capturas-reales/guion.json', { cache: 'no-store' });
+      guionCapturasReales = (await respuesta.json()).capturas;
+    } catch (error) {
+      guionCapturasReales = []; // con doble clic (file://) el navegador no deja leerlo
+    }
+    return guionCapturasReales;
+  }
+
+  /**
+   * Un toque de AYUDA sobre una captura real: se envía ESA imagen (sin lista de elementos)
+   * con lo que pidió la persona; la IA devuelve una caja de dónde tocar. La imagen enviada
+   * se descarta tras la respuesta (la de la galería sigue: es material de demo).
+   */
+  async function pedirAyudaCapturaReal(peticion, respuestaPersona) {
+    const app = estado.tienda;
+    estado.peticion = peticion;
+    estado.respuestaPersona = respuestaPersona || '';
+    estado.modo = 'inactivo';
+    ocultarTarjeta();
+    mostrarMirando(true);
+    const inicio = Date.now();
+    const archivo = app.archivoActual();
+    try {
+      let imagen = null;
+      try { imagen = await app.capturaEnBase64(); } catch (error) { imagen = null; }
+      let datos = null;
+      if (imagen && esDominioProtegido(app.url())) imagen = null; // doble seguro: nunca la pasarela
+      if (imagen) {
+        capturas = { ...capturas, tomadas: capturas.tomadas + 1 };
+        datos = await IA.pedirInstruccion({ imagen, elementos: [], peticion, objetivo: estado.objetivo || '', modo: 'captura-real' });
+        imagen = null; // descartada: no queda copia
+        capturas = { ...capturas, borradas: capturas.borradas + 1 };
+      }
+      if (datos && datos.tipoMensaje === 'instruccion' && !datos.caja) datos = null; // sin caja no sirve
+      const guion = await cargarGuionCapturasReales();
+      await esperar(Math.max(0, DURACION_MINIMA_MIRANDO_MS - (Date.now() - inicio)));
+      mostrarMirando(false);
+      if (estado.tienda !== app || app.archivoActual() !== archivo) return; // cambió la captura mientras miraba
+      const entrada = guion.find((c) => c.archivo === archivo);
+      const respuesta = datos || (entrada && entrada.caja
+        ? { tipoMensaje: 'instruccion', paso: entrada.paso, texto: entrada.texto, caja: entrada.caja, confianza: 0.95 }
+        : { tipoMensaje: 'instruccion', paso: 'otro', texto: 'Para probar la tienda real, abre la demo desde la web.', caja: null, confianza: 0 });
+      estado.ultimaFuente = datos ? 'IA real' : 'respaldo';
+      actualizarFranja();
+      sumarMetrica(datos ? 'respuestasIA' : 'respuestasRespaldo');
+      if (respuesta.tipoMensaje !== 'instruccion') return mostrarRespuesta({ ...respuesta, elemento: null });
+      if (respuesta.confianza < UMBRAL_CONFIANZA || !respuesta.caja) return ofrecerFamiliar(estado.respuestaPersona);
+      const zona = app.mostrarZona(respuesta.caja); // la zona resaltada se vuelve tocable
+      mostrarInstruccion({ ...respuesta, elemento: zona, permitido: null }, estado.respuestaPersona);
+      estado.respuestaPersona = '';
+    } catch (error) {
       sinSenal();
     } finally {
       if (estado.mirando) mostrarMirando(false);
@@ -886,6 +954,8 @@
     const vigencia = (window.PASO_CONFIG && window.PASO_CONFIG.vigenciaInstruccionMs) || 15000;
     if (Date.now() - instruccion.momento > vigencia) { // instrucción vieja: se retira en silencio
       estado.instruccion = null;
+      const zonaVieja = ui.pagina.querySelector('#real-zona');
+      if (zonaVieja && !zonaVieja.contains(evento.target)) zonaVieja.hidden = true;
       return ocultarResaltado();
     }
     // Solo cuenta un toque en un elemento interactivo de la tienda (no texto, no espacio vacío),
@@ -895,6 +965,9 @@
       (instruccion.permitido && instruccion.permitido.contains(evento.target));
     estado.instruccion = null;
     ocultarResaltado();
+    // En la tienda real, la zona deja de ser tocable apenas se usa la instrucción (para el siguiente paso: AYUDA)
+    const zonaReal = !correcto && ui.pagina.querySelector('#real-zona');
+    if (zonaReal) zonaReal.hidden = true;
     // Toque correcto: la app lo procesa primero (p. ej. abre la tienda) y después la burbuja se despide
     if (correcto) return window.setTimeout(() => mostrarBreve(MENSAJES.siguiente), 0);
     evento.preventDefault();

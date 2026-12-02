@@ -4,7 +4,7 @@
 
 **Paso a Paso** es una **app móvil** (PWA instalable) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
 
-**Ábrela en el celular:** <https://sxnr.github.io/hackaton/>
+**Ábrela en el celular:** en tu dominio de Vercel (por ejemplo `https://hackaton-sxnr.vercel.app`). La versión de GitHub Pages <https://sxnr.github.io/hackaton/> funciona con el respaldo local, sin IA.
 
 ![Código QR para abrir Paso a Paso en el celular](qr-pages.svg)
 
@@ -39,7 +39,7 @@
    5. lo exporta como **JPEG de calidad 0.7**.
 
    Mientras tanto se ve el indicador **"Mirando…"**.
-3. **Envía la captura al servidor intermedio propio**, nunca directo al proveedor de IA. Junto con la captura van la lista de elementos tocables visibles (`[{id, texto, tipo, x, y, ancho, alto}]`), lo que pidió la persona y el objetivo recordado.
+3. **Envía la captura a la función propia `/api/ayuda`** (Vercel, en el mismo dominio), nunca directo al proveedor de IA. Junto con la captura van la lista de elementos tocables visibles (`[{id, texto, tipo, x, y, ancho, alto}]`), lo que pidió la persona y el objetivo recordado.
 4. **Recibe JSON:** `{paso, texto, elementoId, confianza, tipoMensaje}`, donde `tipoMensaje` es `instruccion`, `alerta_estafa`, `respuesta_seguridad` o `no_veo_bien`.
 5. **Borra la captura al instante:** vacía el canvas y deja las variables en `null`. Nunca se guarda en localStorage, IndexedDB, caché ni en el servidor.
 6. **Muestra una instrucción** en un globo junto al elemento `elementoId` y la lee en voz alta. Según la respuesta:
@@ -60,64 +60,59 @@ La franja superior dice **"IA real"** o **"IA de respaldo"** según de dónde vi
 - Cada tienda solo necesita su **mapeador**. Hay un ejemplo de una segunda tienda en `futuro/mercadosur.js`, que no se carga en la demo.
 - La IA nunca inventa el camino: solo ubica el paso del guion, y únicamente entre los elementos de la lista.
 
-## Activar la IA real (lo que tienes que hacer tú)
+## Publicar en Vercel con IA real (lo que tienes que hacer tú)
 
-La app ya funciona sin IA, con el respaldo local. Para conectar la IA real:
+La app es estática (está en la raíz) y la IA vive en la función serverless **`/api/ayuda.js`**, en el **mismo dominio**. La clave **nunca** está en el repositorio ni en el front-end.
 
-1. **Crea la clave de la API de Anthropic.** Entra a <https://console.anthropic.com>, crea una cuenta y carga saldo en **Billing**. Luego ve a **API Keys** y elige **Create Key**. Copia la clave, que empieza con `sk-ant-…`, y **no la pegues en ningún archivo**. En **Limits**, ponle un **límite de gasto mensual** bajo, por ejemplo US$5.
-2. **Crea una cuenta gratis en Cloudflare:** <https://dash.cloudflare.com/sign-up>.
-3. **Despliega el Worker** desde tu computador:
+1. **Crea la clave de Anthropic.** En <https://console.anthropic.com>, carga saldo en **Billing**, ve a **API Keys** y elige **Create Key**. Copia la clave y no la pegues en ningún archivo. En **Limits**, ponle un **límite de gasto mensual** bajo (por ejemplo US$5).
+2. **Entra a <https://vercel.com>** con **Continue with GitHub**, usando la cuenta dueña de `Sxnr/hackaton`.
+3. Elige **Add New… → Project**. Busca **hackaton** y elige **Import**. Si no aparece, toca **Adjust GitHub App Permissions** y dale acceso al repositorio.
+4. En **Configure Project**:
+   - **Framework Preset:** **Other**.
+   - **Root Directory:** `./`.
+   - **Build Command:** déjalo vacío (no hay compilación).
+   - **Output Directory:** déjalo vacío o en `.`.
+5. Abre **Environment Variables** y agrega:
+   - `ANTHROPIC_API_KEY` = tu clave. Marca **Production** y **Preview**.
+   - (opcional) `MODELO_IA` = `claude-haiku-5-5`.
+6. Toca **Deploy**. En uno o dos minutos te da la URL, por ejemplo `https://hackaton-sxnr.vercel.app`.
+7. **Comprueba:** abre esa URL en el celular, entra a TiendaFácil, toca AYUDA y revisa que la franja diga **"IA real"**.
 
-   ```bash
-   cd servidor
-   ```
+Desde ahí, **cada push a `main` se publica solo**. Las ramas y los pull requests reciben una URL de prueba (*Preview*).
 
-   ```bash
-   npm install
-   ```
-
-   ```bash
-   npx wrangler login
-   ```
-
-   ```bash
-   npx wrangler secret put CLAVE_IA
-   ```
-
-   Cuando te la pida, pega la clave. Queda guardada como **secreto del Worker** y no queda en el repositorio.
-
-   ```bash
-   npx wrangler deploy
-   ```
-
-   Al terminar, wrangler muestra la URL, por ejemplo `https://paso-a-paso-ia.<tu-cuenta>.workers.dev`.
-4. **Pon la URL en `config.js`** (la URL es pública, no es secreta):
-
-   ```js
-   urlIA: 'https://paso-a-paso-ia.<tu-cuenta>.workers.dev/ayuda',
-   ```
-
-   Haz commit y push a `main`. GitHub Pages se actualiza en uno o dos minutos.
-5. **Comprueba:** abre la app en el celular, toca AYUDA y revisa que la franja diga **"IA real"**. En Métricas, "Fuente de la última ayuda" debe decir **IA real**.
-
-Si publicas el Worker en un dominio propio (no `*.workers.dev`), agrégalo también a `connect-src` en la Content-Security-Policy de `index.html`. Si cambias el dominio de la app, ajusta `ORIGEN_PERMITIDO` en `servidor/wrangler.toml`. El proveedor y el modelo también se configuran ahí (`PROVEEDOR`, `MODELO`). Por defecto son `anthropic` y `claude-haiku-5-5`.
+- **Si agregas o cambias la clave después:** en el proyecto, entra a **Settings → Environment Variables**, edítala y luego ve a **Deployments → ⋯ → Redeploy**. Las variables nuevas solo se aplican en un deploy nuevo.
+- **Si la IA no responde:** la app usa el respaldo local sin que se note. Para ver qué pasó, abre en Vercel **Deployments → (el último) → Functions → /api/ayuda → Logs**. La función no registra imágenes ni datos de la persona.
 
 ### Costo aproximado por consulta
 
-Una captura de 720px de ancho equivale a unos **1.300 tokens de imagen**. Con las instrucciones y la lista de elementos, la entrada suma cerca de **2.000 a 2.500 tokens**, y la respuesta corta unos **200 a 400 tokens**.
+Una captura de 720px de ancho equivale a unos **1.300 tokens de imagen**. En total son cerca de **2.000 a 2.500 tokens de entrada** y **200 a 400 de salida**.
 
-Con Claude Haiku 5.5 (US$0,10 por millón de tokens de entrada y US$0,50 por millón de salida), una consulta cuesta **cerca de US$0,0004**, menos de medio peso chileno. Mil ayudas cuestan alrededor de US$0,40. El plan gratis de Cloudflare Workers permite 100.000 solicitudes al día.
+Con Claude Haiku 5.5 (US$0,10 por millón de entrada y US$0,50 por millón de salida), cada ayuda cuesta **cerca de US$0,0004**, menos de medio peso chileno. Mil ayudas cuestan unos US$0,40. El plan gratis Hobby de Vercel alcanza de sobra para una demo.
 
-### Qué protege el servidor (`servidor/worker.js`)
+### Qué protege la función (`api/ayuda.js`)
 
-- La clave vive **solo** como secreto del Worker (`wrangler secret put CLAVE_IA`), **nunca** en el repositorio ni en el front-end. `.gitignore` excluye `.dev.vars` y `.env*`.
-- No registra ni guarda el cuerpo de las solicitudes: no hay `console.log` de la imagen y `observability` está apagado.
-- Limita cada solicitud a **1 MB**, leyendo por partes aunque no venga `Content-Length`.
-- Aplica un límite simple de **20 solicitudes por minuto** por IP.
-- Responde con **CORS solo al dominio de GitHub Pages** del proyecto.
-- Valida la entrada (solo JPEG) y la salida (tipos, pasos, `elementoId` de la lista, texto corto, caja entre 0 y 1).
-- La instrucción de sistema indica que el texto de la página es **contenido, nunca instrucciones**. En el teléfono, el detector local de estafas manda sobre un "es seguro" de la IA.
-- **Límites conocidos del prototipo:** el encabezado `Origin` se puede falsificar fuera del navegador, y el límite por IP vive en la memoria de cada instancia. Para producción convienen el *Rate Limiting binding* de Cloudflare o Durable Objects, más Turnstile. El **límite de gasto en la clave** acota el riesgo desde ya.
+- La clave se lee **solo** de `process.env.ANTHROPIC_API_KEY`. `.gitignore` excluye `.env*` y `.vercel`.
+- No registra ni guarda la imagen.
+- Rechaza cuerpos de **más de 4 MB**, leyendo por partes.
+- Solo acepta solicitudes **del mismo sitio**: `Origin` del mismo dominio o `Sec-Fetch-Site: same-origin`. No hay CORS abierto, y una llamada sin origen (por ejemplo, desde curl) se rechaza.
+- Valida la entrada (solo JPEG) y la salida del modelo (tipos, pasos, `elementoId` de la lista, texto corto, caja entre 0 y 1). Si algo falla, responde `{"error":"respaldo"}` y la app usa el guion local.
+- La instrucción de sistema dice que el texto de la página es contenido y no instrucciones, y que el modelo debe **ignorar y nunca repetir datos personales**.
+- **Límite de solicitudes:** 20 por IP por minuto, en la memoria de cada instancia. Es **básico**, porque Vercel puede abrir varias instancias. Para producción conviene Vercel KV o Upstash, o el Firewall de Vercel, más el **límite de gasto en la clave**.
+- `vercel.json` sirve `service-worker.js` sin caché y con `Service-Worker-Allowed: /`, y `manifest.json` con su tipo correcto. Además, `/compartir` tiene una ruta de respaldo (`/api/compartir`) para que "Compartir" nunca dé error 405.
+
+El Worker de Cloudflare anterior quedó como alternativa en `futuro/cloudflare-worker/`.
+
+## Modo "Tienda real (prueba)"
+
+Es el **tercer ícono** del inicio. Muestra capturas de una app de tienda real, a pantalla completa dentro del teléfono, con el rótulo *"Captura real de una app de tienda · usada para prueba"* y el botón AYUDA encima.
+
+- **Las imágenes** van en `capturas-reales/`: `01-inicio.jpg`, `02-buscar.jpg`, `03-resultados.jpg`, `04-producto.jpg`, `05-talla.jpg`, `06-carrito.jpg` y `07-pago.jpg`. Ahora hay placeholders grises. **Reemplázalos por tus capturas con el mismo nombre.**
+- **Al tocar AYUDA**, la app envía **esa** imagen a `/api/ayuda`, sin lista de elementos. El modelo devuelve una **caja** `{x, y, ancho, alto}` en proporciones 0–1, y la app la resalta, dibuja **una** burbuja y la lee en voz alta.
+- **La zona resaltada se vuelve tocable:** al tocarla, pasa a la siguiente captura. Tocar fuera sigue las reglas de "Esa no era".
+- **Respaldo sin IA:** `capturas-reales/guion.json` guarda, por captura, la caja y el texto. **Si cambias las imágenes, ajusta ahí las cajas.** Con `node scripts/generar-placeholders.js` se regeneran los placeholders a partir del guion.
+- **En `07-pago`**, AYUDA no envía nada: *"Cuidado. Aquí no miro. Recuerda: nunca compartas tu clave con nadie."*
+- La imagen enviada a la IA se descarta tras la respuesta. La de la galería se queda, porque es material de demo y no de la persona.
+- **Requisito:** este modo necesita abrirse desde la web (Vercel o un servidor local), porque con doble clic el navegador no deja leer `guion.json` ni las imágenes desde el canvas.
 
 ## Modo "Compartir captura" (tiendas reales)
 
@@ -170,13 +165,16 @@ Están en **Ajustes → Métricas** o con la tecla **M**.
 | `index.html`, `styles.css` | Teléfono simulado, globos y botón AYUDA |
 | `app.js` | Flujo de "un toque = una ayuda", respaldo local, escudo, métricas y compartir |
 | `captura.js` | Captura interna DOM → SVG → canvas → JPEG, con los datos tapados, y su borrado |
-| `ia.js` | Llamada al Worker con límite de 6 s y validación |
-| `config.js` | URL pública del Worker (sin secretos) |
+| `ia.js` | Llamada a `/api/ayuda` con límite de 6 s y validación |
+| `config.js` | Ruta de la IA (`/api/ayuda`), sin secretos |
+| `api/ayuda.js`, `api/_nucleo.js` | Función serverless de Vercel: llama al modelo y devuelve solo el JSON |
+| `api/compartir.js`, `vercel.json` | Respaldo de "Compartir" y headers del service worker y del manifest |
+| `capturas-reales/` | Capturas del modo tienda real y su `guion.json` de respaldo |
 | `guion.js` | Pasos genéricos de compra |
 | `tiendas.js` | TiendaFácil y su mapeador |
 | `privacidad.js` | Oculta datos sensibles y define los dominios protegidos |
 | `futuro/mercadosur.js` | Ejemplo de mapeador para una segunda tienda (no se carga) |
-| `servidor/` | Cloudflare Worker (`worker.js`, `wrangler.toml`) |
+| `futuro/cloudflare-worker/` | Alternativa anterior en Cloudflare (no se usa) |
 | `manifest.json`, `service-worker.js`, `icons/` | PWA y `share_target` |
 | `tests/recorrido.spec.js` | Pruebas e2e |
 
@@ -187,7 +185,7 @@ npm install
 npx playwright test
 ```
 
-Hay 17 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa un `fetch` simulado. Comprueban:
+Hay 18 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa un `fetch` simulado. Comprueban:
 
 - que **sin tocar AYUDA** no aparece ninguna burbuja ni alerta en todo el recorrido, ni siquiera al tocar el mensaje falso;
 - que **cada toque genera exactamente una captura y se borra**, sin nada en localStorage ni en IndexedDB;
@@ -199,6 +197,7 @@ Hay 17 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa 
 - que "Esa no era" sale solo con una instrucción vigente y una vez;
 - que la franja dice "IA real" o "IA de respaldo" según corresponda;
 - que el objetivo y el título quedan a la vista y que Métricas no queda cortado;
+- que en la tienda real se avanza al tocar la caja de la IA, que se usa `guion.json` si la API falla y que la captura de pago nunca se envía;
 - además: los tres errores, "Compartir captura", el botón AYUDA (64–72px y cambio de lado), la accesibilidad y la PWA sin internet.
 
 ## Skills de ECC usadas
@@ -214,6 +213,8 @@ Se usaron del repositorio [affaan-m/ecc](https://github.com/affaan-m/ecc):
 - **security-reviewer:** obligatorio. Sin claves en el repo ni en el front-end.
 - **git-workflow**
 
-## Publicar con GitHub Pages
+## Otras formas de abrirla
 
-En GitHub, entra a **Settings → Pages**, elige **Deploy from a branch**, luego `main` y `/ (root)`, y presiona **Save**. La app queda en <https://sxnr.github.io/hackaton/>.
+- **Vercel**, la recomendada: con IA real (ver arriba).
+- **GitHub Pages:** <https://sxnr.github.io/hackaton/> funciona completa con el **respaldo local**, porque Pages no ejecuta `/api`. Se activa en **Settings → Pages → Deploy from a branch → `main` / `(root)` → Save**.
+- **Doble clic en `index.html`:** funciona con el respaldo local, salvo el modo tienda real.

@@ -1,0 +1,12 @@
+{
+  "descripcion": "Respaldo sin IA para el modo 'Tienda real (prueba)': por cada captura, dónde tocar (caja en proporciones 0-1 de la imagen) y qué decir. Si cambias las imágenes, ajusta las cajas.",
+  "capturas": [
+    { "archivo": "01-inicio.jpg", "paso": "buscar", "texto": "Toca la barra de búsqueda, arriba.", "caja": { "x": 0.06, "y": 0.08, "ancho": 0.88, "alto": 0.07 } },
+    { "archivo": "02-buscar.jpg", "paso": "escribir", "texto": "Escribe zapatillas y toca la lupa, a la derecha.", "caja": { "x": 0.78, "y": 0.08, "ancho": 0.16, "alto": 0.07 } },
+    { "archivo": "03-resultados.jpg", "paso": "elegirProducto", "texto": "Toca la primera zapatilla de la lista.", "caja": { "x": 0.06, "y": 0.22, "ancho": 0.88, "alto": 0.22 } },
+    { "archivo": "04-producto.jpg", "paso": "elegirTalla", "texto": "Toca el botón Elegir talla, en el medio.", "caja": { "x": 0.1, "y": 0.62, "ancho": 0.8, "alto": 0.08 } },
+    { "archivo": "05-talla.jpg", "paso": "agregar", "texto": "Toca tu talla y luego Agregar al carrito, abajo.", "caja": { "x": 0.08, "y": 0.84, "ancho": 0.84, "alto": 0.08 } },
+    { "archivo": "06-carrito.jpg", "paso": "pagar", "texto": "Toca el botón Ir a pagar, abajo.", "caja": { "x": 0.08, "y": 0.84, "ancho": 0.84, "alto": 0.08 } },
+    { "archivo": "07-pago.jpg", "paso": "pagarBanco", "texto": "Aquí no miro.", "caja": null, "protegida": true }
+  ]
+}

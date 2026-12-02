@@ -8,10 +8,10 @@
  * POST, se guarda SOLO en memoria hasta que la app la pide (una vez) y nunca en caché.
  * Las llamadas a la IA (otro origen, POST) nunca pasan por la caché.
  */
-const VERSION = 'paso-a-paso-v7';
+const VERSION = 'paso-a-paso-v8';
 const ARCHIVOS = [
   './', 'index.html', 'styles.css', 'config.js', 'app.js', 'guion.js', 'tiendas.js',
-  'privacidad.js', 'captura.js', 'ia.js', 'manifest.json',
+  'privacidad.js', 'captura.js', 'ia.js', 'manifest.json', 'capturas-reales/guion.json',
   'icons/icono.svg', 'icons/icono-192.png', 'icons/icono-512.png'
 ];
 let capturaCompartida = null; // solo en memoria, se entrega una vez y se suelta
