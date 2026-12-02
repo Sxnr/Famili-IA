@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paso a Paso · Prototipo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="franja" role="note">Prototipo · datos ficticios · IA simulada</div>
+
+  <!-- Pantalla 0: incorporación (chat de un familiar) -->
+  <div id="incorporacion" class="incorporacion">
+    <section id="inc-chat" class="telefono" aria-labelledby="inc-chat-titulo">
+      <header class="chat-cabecera">
+        <span class="chat-avatar" aria-hidden="true">C</span>
+        <h1 id="inc-chat-titulo" class="chat-contacto">Carmen (tu hija)</h1>
+      </header>
+      <div class="chat-cuerpo">
+        <p class="chat-burbuja">Abuela, te mando tu ayudante para comprar por internet. Toca aquí para activar la ayuda</p>
+        <button type="button" id="inc-enlace" class="chat-enlace">
+          <span aria-hidden="true">🔗</span> Activar Paso a Paso
+        </button>
+      </div>
+    </section>
+    <section id="inc-listo" class="telefono inc-listo" aria-labelledby="inc-listo-titulo" hidden>
+      <h1 id="inc-listo-titulo" tabindex="-1">Listo. Usamos la cuenta que ya tienes abierta en este teléfono</h1>
+      <p class="nota-simulado">(Simulado: no hay registro, ni correo, ni contraseña)</p>
+      <button type="button" id="inc-empezar" class="btn-asistente btn-enorme">Empezar</button>
+    </section>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <div class="controles">
+      <div class="grupo-control" role="group" aria-labelledby="demo-titulo">
+        <span id="demo-titulo" class="etiqueta-control">Demo:</span>
+        <button type="button" class="btn-control btn-demo" data-demo="tiendafacil" aria-pressed="true">Tienda 1: TiendaFácil</button>
+        <button type="button" class="btn-control btn-demo" data-demo="mercadosur" aria-pressed="false">Tienda 2: MercadoSur</button>
+        <button type="button" class="btn-control btn-demo" data-demo="correo" aria-pressed="false">Correo (el asistente no se activa)</button>
+      </div>
+      <div class="grupo-control" role="group" aria-labelledby="texto-titulo">
+        <span id="texto-titulo" class="etiqueta-control">Texto:</span>
+        <button type="button" class="btn-control btn-texto" data-escala="1" aria-pressed="true" aria-label="Texto normal">A</button>
+        <button type="button" class="btn-control btn-texto" data-escala="1.2" aria-pressed="false" aria-label="Texto grande">A+</button>
+        <button type="button" class="btn-control btn-texto" data-escala="1.4" aria-pressed="false" aria-label="Texto muy grande">A++</button>
+        <button type="button" id="btn-voz" class="btn-control" aria-pressed="true">Voz: sí</button>
+        <button type="button" id="btn-metricas" class="btn-control btn-pequeno" aria-keyshortcuts="M">Métricas</button>
+      </div>
+    </div>
+
+    <div class="escena">
+      <div class="navegador">
+        <div class="barra-navegador">
+          <span class="puntos" aria-hidden="true"><i></i><i></i><i></i></span>
+          <label for="url" class="sr-only">Dirección de la página</label>
+          <input id="url" class="url" type="text" readonly value="">
+          <button type="button" id="icono-extension" class="icono-extension" aria-label="Extensión Paso a Paso">
+            <span class="icono-pap" aria-hidden="true">?</span>
+            <span id="estado-extension" class="estado-extension">Activa</span>
+          </button>
+        </div>
+        <main id="pagina" class="pagina" tabindex="-1" aria-label="Página web"></main>
+        <button type="button" id="btn-ayuda" class="btn-ayuda">
+          <span class="icono-ayuda" aria-hidden="true">✋</span>
+          <span id="btn-ayuda-texto">PEDIR AYUDA</span>
+        </button>
+      </div>
+
+      <!-- Modo escudo: alerta automática ante estafas -->
+      <section id="escudo" class="escudo" role="alertdialog" aria-labelledby="escudo-titulo" aria-describedby="escudo-texto" hidden>
+        <h2 id="escudo-titulo"><span aria-hidden="true">⚠</span> Modo escudo</h2>
+        <p id="escudo-texto" class="escudo-texto">Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.</p>
+        <p id="escudo-bloqueo" class="escudo-bloqueo" role="status" hidden></p>
+        <ol class="reglas">
+          <li>No transfieras fuera de la tienda.</li>
+          <li>No entregues claves.</li>
+          <li>Si dudas, llama a un familiar.</li>
+        </ol>
+        <button type="button" id="btn-escudo-cerrar" class="btn-alerta">Entendido, cerrar el mensaje falso</button>
+      </section>
+
+      <!-- Tarjeta del asistente -->
+      <section id="tarjeta" class="tarjeta" aria-labelledby="tarjeta-titulo" hidden>
+        <div class="tarjeta-cabecera">
+          <h2 id="tarjeta-titulo">Paso a Paso</h2>
+          <span id="tarjeta-progreso" class="progreso"></span>
+          <button type="button" id="btn-cerrar" class="btn-secundario">Cerrar</button>
+        </div>
+        <div id="tarjeta-mensaje" class="tarjeta-mensaje" aria-live="polite" aria-atomic="true">
+          <p id="tarjeta-aviso" class="aviso" hidden></p>
+          <p id="tarjeta-texto" class="tarjeta-texto"></p>
+          <p id="tarjeta-explicacion" class="explicacion" hidden></p>
+        </div>
+        <p id="escuchando" class="escuchando" role="status" hidden><span class="punto-rojo" aria-hidden="true"></span> Escuchando...</p>
+        <div id="tarjeta-opciones" class="opciones"></div>
+        <div id="tarjeta-acciones" class="tarjeta-acciones">
+          <button type="button" id="btn-repetir" class="btn-secundario">Repetir</button>
+          <button type="button" id="btn-no-entiendo" class="btn-secundario">No entiendo</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="spotlight" class="spotlight" aria-hidden="true" hidden></div>
+
+  <!-- Panel de métricas para el jurado -->
+  <div id="metricas" class="metricas-fondo" hidden>
+    <section class="metricas" role="dialog" aria-modal="true" aria-labelledby="metricas-titulo">
+      <h2 id="metricas-titulo">Métricas de la demo</h2>
+      <dl id="metricas-lista" class="metricas-lista"></dl>
+      <h3>Lo que "vería" la IA (campos del formulario)</h3>
+      <pre id="vista-ia" class="vista-ia" tabindex="0" aria-label="Estructura enviada a la IA"></pre>
+      <div class="metricas-acciones">
+        <button type="button" id="btn-reiniciar" class="btn-asistente">Reiniciar demo</button>
+        <button type="button" id="btn-metricas-cerrar" class="btn-secundario">Cerrar métricas</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="privacidad.js"></script>
+  <script src="guion.js"></script>
+  <script src="tiendas.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

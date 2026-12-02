@@ -1,0 +1,12 @@
+{
+  "name": "paso-a-paso",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prototipo: asistente con IA simulada para que personas mayores compren solas en tiendas online.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
