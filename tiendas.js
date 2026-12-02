@@ -1,7 +1,8 @@
 'use strict';
 /*
- * tiendas.js — Apps ficticias del teléfono simulado: dos tiendas con diseños
- * distintos (+ sus mapeadores), Correo, Banco Ejemplo y la pantalla de inicio.
+ * tiendas.js — Apps ficticias del teléfono simulado: la tienda TiendaFácil
+ * (+ su mapeador), su pasarela de pago ficticia y la pantalla de inicio.
+ * Para sumar otra tienda basta con escribir su mapeador: ver futuro/mercadosur.js.
  *
  * Las tiendas funcionan solas, sin el asistente (para comparar).
  * El asistente solo se entera de lo que pasa mediante el aviso alCambiar.
@@ -132,6 +133,8 @@
     clase: 'tienda-tf',
 
     url(estado) {
+      // La pasarela es OTRO sitio (de pago): ahí el asistente se pausa y no mira
+      if (estado.pantalla === 'pasarela') return 'https://pasarela-ficticia.cl/pagar?comercio=tiendafacil';
       const rutas = {
         inicio: '/',
         resultados: '/buscar?q=' + encodeURIComponent(estado.busqueda),
@@ -144,6 +147,7 @@
     },
 
     cabecera(estado) {
+      if (estado.pantalla === 'pasarela') return '';
       const cantidad = estado.carrito.length;
       return `<header class="tf-cabecera">
         <button type="button" class="tf-logo" data-accion="ir-inicio">TiendaFácil</button>
@@ -187,111 +191,23 @@
             ${vistaCamposPago('tf', { cvv: 'CVV', clave: 'Contraseña de tu cuenta' })}
           </form>
           <p class="total">Total: <strong>${formatearPrecio(totalCarrito(estado.carrito))}</strong></p>
-          <button type="button" id="tf-confirmar" class="btn-tf btn-grande" data-accion="confirmar">Confirmar compra</button>
+          ${estado.pagado
+            ? `<p class="pago-ok" role="status">✓ Tu banco autorizó el pago.</p>
+               <button type="button" id="tf-confirmar" class="btn-tf btn-grande" data-accion="confirmar">Confirmar compra</button>`
+            : '<button type="button" id="tf-pagar-banco" class="btn-tf btn-grande" data-accion="pagar-banco">Pagar con mi banco</button>'}
           </div>`,
+        pasarela: () => `<div class="pe-pagina"><h1 tabindex="-1">Pasarela de pago (ficticia)</h1>
+          <p>Comercio: TiendaFácil</p>
+          <p class="total">Monto: <strong>${formatearPrecio(totalCarrito(estado.carrito))}</strong></p>
+          <p>Simulado: aquí tu banco te pediría confirmar el pago.</p>
+          <button type="button" id="pe-autorizar" class="btn-pe btn-grande" data-accion="pago-externo-listo">Autorizar pago y volver a la tienda</button></div>`,
         exito: () => `<h1 tabindex="-1">¡Compra exitosa!</h1>
           <p>Pedido TF-10293 (ficticio). Llega en 3 días hábiles.</p>`
       };
       return `<div class="tf-cuerpo">${vistas[estado.pantalla]()}</div>`;
     },
 
-    pie() { return '<footer class="tf-pie">TiendaFácil · tienda ficticia</footer>'; },
-
-    destinoConfirmar() { return 'exito'; }
-  };
-
-  /* ---------- Tienda 2: MercadoSur ---------- */
-
-  const mercadoSur = {
-    id: 'mercadosur',
-    nombre: 'MercadoSur',
-    dominio: 'mercadosur.cl',
-    clase: 'tienda-ms',
-
-    url(estado) {
-      if (estado.pantalla === 'pagoExterno') {
-        return 'https://pago-externo.cl/pagar?comercio=mercadosur';
-      }
-      const rutas = {
-        inicio: '/',
-        resultados: '/s/' + encodeURIComponent(estado.busqueda),
-        ficha: '/p/' + estado.productoId,
-        carrito: '/mi-carro',
-        pago: '/checkout',
-        exito: '/gracias'
-      };
-      return 'https://mercadosur.cl' + rutas[estado.pantalla];
-    },
-
-    cabecera(estado) {
-      if (estado.pantalla === 'pagoExterno') return '';
-      return `<header class="ms-cabecera">
-        <button type="button" id="ms-btn-menu" class="ms-btn-menu" data-accion="abrir-busqueda"
-          aria-expanded="${estado.menuAbierto}" aria-controls="ms-menu">☰ Menú</button>
-        <button type="button" class="ms-logo" data-accion="ir-inicio">MercadoSur</button>
-      </header>`;
-    },
-
-    menu(estado) {
-      if (!estado.menuAbierto) return '';
-      return `<aside id="ms-menu" class="ms-menu" aria-label="Menú">
-        <h2 class="subtitulo">Buscar</h2>
-        <form id="ms-form-busqueda" class="ms-busqueda" role="search" data-formulario="buscar">
-          <label for="ms-buscar">¿Qué necesitas?</label>
-          <input id="ms-buscar" name="q" type="search" value="${escaparHtml(estado.busqueda)}">
-          <button type="submit" class="btn-ms">Buscar</button>
-        </form>
-        <button type="button" class="ms-cerrar-menu" data-accion="cerrar-menu">Cerrar menú</button>
-      </aside>`;
-    },
-
-    cuerpo(estado) {
-      const p = buscarProducto(estado.productoId);
-      if (estado.pantalla === 'pagoExterno') {
-        return `<div class="pe-pagina"><h1 tabindex="-1">PagoExterno · pasarela de pago (ficticia)</h1>
-          <p>Comercio: MercadoSur</p>
-          <p class="total">Monto: <strong>${formatearPrecio(totalCarrito(estado.carrito))}</strong></p>
-          <p>Simulado: aquí tu banco te pediría confirmar el pago.</p>
-          <button type="button" id="pe-autorizar" class="btn-pe btn-grande" data-accion="pago-externo-listo">Autorizar pago</button></div>`;
-      }
-      const vistas = {
-        inicio: () => `<h1 tabindex="-1">MercadoSur</h1>
-          <p>Todo para tu casa. Abre el Menú para buscar.</p>`,
-        resultados: () => vistaResultados('ms', estado, 'ms-producto'),
-        ficha: () => `<div class="ficha ficha-ms">
-            <h1 tabindex="-1">${escaparHtml(p.nombre)}</h1>
-            ${dibujarZapatilla(p.color, p.nombre)}
-            <p class="precio-grande">${formatearPrecio(p.precio)}</p>
-            ${vistaTallas('ms', estado.talla)}
-            <button type="button" id="ms-agregar" class="btn-ms btn-grande" data-accion="agregar">Añadir</button>
-            ${vistaMensaje(estado)}</div>`,
-        carrito: () => `<h1 tabindex="-1">Mi carro</h1>${vistaListaCarrito(estado.carrito)}
-          ${estado.carrito.length ? '<button type="button" id="ms-pagar" class="btn-ms btn-grande" data-accion="pagar">Ir a pagar</button>' : ''}`,
-        pago: () => `<h1 tabindex="-1">Checkout</h1>
-          <div id="ms-revision">
-          <form class="form-pago" aria-label="Datos de compra (ficticios)">
-            ${vistaCamposPago('ms', { cvv: 'Código de seguridad (CVV)', clave: 'Clave de tu cuenta MercadoSur' })}
-          </form>
-          <p>El pago se hace en la página segura de PagoExterno.</p>
-          <button type="button" id="ms-confirmar" class="btn-ms btn-grande" data-accion="confirmar">Continuar al pago</button>
-          </div>`,
-        exito: () => `<h1 tabindex="-1">¡Gracias por tu compra!</h1>
-          <p>Orden MS-5521 (ficticia). Te avisaremos cuando salga el despacho.</p>`
-      };
-      return `<div class="ms-cuerpo">${this.menu(estado)}<div class="ms-contenido">${vistas[estado.pantalla]()}</div></div>`;
-    },
-
-    pie(estado) {
-      if (estado.pantalla === 'pagoExterno') return '';
-      const cantidad = estado.carrito.length;
-      return `<nav class="ms-barra-inferior" aria-label="Barra inferior">
-        <button type="button" data-accion="ir-inicio">Inicio</button>
-        <button type="button" id="ms-carrito" data-accion="ir-carrito"
-          aria-label="Carrito, ${cantidad} producto${cantidad === 1 ? '' : 's'}">Carrito (${cantidad})</button>
-      </nav>`;
-    },
-
-    destinoConfirmar() { return 'pagoExterno'; }
+    pie(estado) { return estado.pantalla === 'pasarela' ? '' : '<footer class="tf-pie">TiendaFácil · tienda ficticia</footer>'; }
   };
 
   /* ---------- Mapeadores: paso genérico → elemento real ---------- */
@@ -299,7 +215,7 @@
   const MAPEADORES = Object.freeze({
     // Pantalla de inicio del teléfono: solo el paso de abrir la tienda
     'inicio.telefono': (pasoId) => ({
-      abrirTienda: { selector: '#inicio-tiendas', texto: 'Toca el ícono de una tienda, por ejemplo TiendaFácil.' }
+      abrirTienda: { selector: '#app-tiendafacil', texto: 'Toca el ícono de TiendaFácil.' }
     }[pasoId]),
     'tiendafacil.cl': (pasoId) => ({
       buscar: { selector: '#tf-form-busqueda', texto: 'Toca la caja de búsqueda, arriba al centro.' },
@@ -309,17 +225,8 @@
       agregar: { selector: '#tf-agregar', permitir: '#tf-tallas', texto: 'Toca el botón morado, Agregar al carrito.' },
       irCarrito: { selector: '#tf-carrito', texto: 'Toca el carrito, arriba a la derecha.' },
       pagar: { selector: '#tf-pagar', texto: 'Toca el botón morado, Pagar.' },
+      pagarBanco: { selector: '#tf-pagar-banco', permitir: '#tf-revision', texto: 'Toca el botón morado, Pagar con mi banco.' },
       confirmar: { selector: '#tf-confirmar', permitir: '#tf-revision', texto: 'Revisa tus datos y toca Confirmar compra.' }
-    }[pasoId]),
-    'mercadosur.cl': (pasoId) => ({
-      buscar: { selector: '#ms-btn-menu', texto: 'Toca el botón Menú, arriba a la izquierda.' },
-      escribir: { selector: '#ms-form-busqueda', texto: 'Escribe {producto} y luego toca el botón verde Buscar.' },
-      elegirProducto: { selector: '#ms-resultados', texto: 'Toca la foto de la zapatilla que te guste.' },
-      elegirTalla: { selector: '#ms-tallas', texto: 'Toca el número de tu talla, por ejemplo 38.' },
-      agregar: { selector: '#ms-agregar', permitir: '#ms-tallas', texto: 'Toca el botón verde, Añadir.' },
-      irCarrito: { selector: '#ms-carrito', texto: 'Toca Carrito, en la barra de abajo.' },
-      pagar: { selector: '#ms-pagar', texto: 'Toca el botón verde, Ir a pagar.' },
-      confirmar: { selector: '#ms-confirmar', permitir: '#ms-revision', texto: 'Revisa tus datos y toca Continuar al pago.' }
     }[pasoId])
   });
 
@@ -328,7 +235,7 @@
   function crearEstadoInicial() {
     return {
       pantalla: 'inicio', busqueda: '', productoId: PRODUCTOS[0].id, talla: null,
-      carrito: [], menuAbierto: false, mensaje: '', ofertaVisible: false
+      carrito: [], mensaje: '', ofertaVisible: false, pagado: false
     };
   }
 
@@ -336,12 +243,10 @@
   function reducir(definicion, estado, accion, datos) {
     switch (accion) {
       case 'abrir-busqueda':
-        return definicion.id === 'mercadosur' ? { ...estado, menuAbierto: true } : estado;
-      case 'cerrar-menu':
-        return { ...estado, menuAbierto: false };
+        return estado; // tocar la caja de búsqueda no cambia la pantalla
       case 'buscar':
         if (!datos.texto.trim()) return { ...estado, mensaje: 'Escribe lo que buscas.' };
-        return { ...estado, pantalla: 'resultados', busqueda: datos.texto.trim(), menuAbierto: false, mensaje: '' };
+        return { ...estado, pantalla: 'resultados', busqueda: datos.texto.trim(), mensaje: '' };
       case 'producto':
         return { ...estado, pantalla: 'ficha', productoId: datos.id, talla: null, mensaje: '' };
       case 'talla':
@@ -354,15 +259,17 @@
           mensaje: 'Listo, quedó en el carrito.'
         };
       case 'ir-carrito':
-        return { ...estado, pantalla: 'carrito', menuAbierto: false, mensaje: '' };
+        return { ...estado, pantalla: 'carrito', mensaje: '' };
       case 'ir-inicio':
-        return { ...estado, pantalla: 'inicio', menuAbierto: false, mensaje: '' };
+        return { ...estado, pantalla: 'inicio', mensaje: '' };
       case 'pagar':
-        return { ...estado, pantalla: 'pago', ofertaVisible: definicion.id === 'tiendafacil' };
-      case 'confirmar':
-        return { ...estado, pantalla: definicion.destinoConfirmar(), ofertaVisible: false, carrito: estado.carrito };
+        return { ...estado, pantalla: 'pago', ofertaVisible: !estado.pagado };
+      case 'pagar-banco':
+        return { ...estado, pantalla: 'pasarela', ofertaVisible: false };
       case 'pago-externo-listo':
-        return { ...estado, pantalla: 'exito' };
+        return { ...estado, pantalla: 'pago', pagado: true, ofertaVisible: false };
+      case 'confirmar':
+        return estado.pagado ? { ...estado, pantalla: 'exito' } : null;
       default:
         return null;
     }
@@ -395,9 +302,8 @@
       if (!nuevo) return;
       estado = nuevo;
       const cambioPantalla = anterior.pantalla !== nuevo.pantalla;
-      const abrioMenu = !anterior.menuAbierto && nuevo.menuAbierto;
       if (nuevo !== anterior) {
-        dibujar(cambioPantalla ? 'h1' : abrioMenu ? '#ms-buscar' : selectorFocoTrasAccion(accion, datos));
+        dibujar(cambioPantalla ? 'h1' : selectorFocoTrasAccion(accion, datos));
       }
       alCambiar(accionCompletada(accion, anterior, nuevo) ? accion : null);
     }
@@ -445,42 +351,15 @@
     };
   }
 
-  /* ---------- Correo (aquí el asistente NO se activa) ---------- */
-
-  function montarCorreo(contenedor, alCambiar) {
-    return {
-      id: 'correo',
-      nombre: 'Correo',
-      esTienda: false,
-      iniciar() {
-        contenedor.className = 'pagina pagina-correo';
-        contenedor.innerHTML = `<h1 tabindex="-1">Bandeja de entrada</h1>
-          <ul class="correos">
-            <li><strong>Junta de vecinos</strong> · Reunión el jueves a las 18:00</li>
-            <li><strong>Tu nieta Sofía</strong> · Te mando fotos del paseo</li>
-          </ul>`;
-        alCambiar(null);
-      },
-      estado: () => ({ pantalla: 'correo' }),
-      url: () => 'https://correo.ejemplo.cl/bandeja',
-      cerrarOfertaFalsa() {},
-      destruir() { contenedor.innerHTML = ''; }
-    };
-  }
-
   /* ---------- Pantalla de inicio del teléfono (lanzador de apps) ---------- */
 
   const DIBUJOS_APPS = {
-    tiendafacil: '<path d="M14 20h36l-4 32H18z" fill="#FFFFFF"/><path d="M24 22v-6a8 8 0 0 1 16 0v6" stroke="#FFFFFF" stroke-width="4" fill="none"/>',
-    mercadosur: '<path d="M10 16h8l6 26h24l6-18H22" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linejoin="round"/><circle cx="27" cy="50" r="4" fill="#FFFFFF"/><circle cx="45" cy="50" r="4" fill="#FFFFFF"/>',
-    correo: '<rect x="10" y="18" width="44" height="30" rx="4" fill="#FFFFFF"/><path d="M12 20l20 16 20-16" stroke="#374151" stroke-width="3" fill="none"/>',
-    banco: '<path d="M32 10l22 12H10z" fill="#FFFFFF"/><path d="M16 26v18M26 26v18M38 26v18M48 26v18" stroke="#FFFFFF" stroke-width="5"/><rect x="10" y="46" width="44" height="6" fill="#FFFFFF"/>'
+    pasoapaso: '<g fill="#FFFFFF"><rect x="17" y="28" width="32" height="26" rx="10"/><rect x="17" y="12" width="7" height="24" rx="3.5"/><rect x="25.5" y="8" width="7" height="26" rx="3.5"/><rect x="34" y="10" width="7" height="24" rx="3.5"/><rect x="42" y="16" width="7" height="20" rx="3.5"/><rect x="6" y="30" width="7" height="20" rx="3.5" transform="rotate(-35 9.5 40)"/></g>',
+    tiendafacil: '<path d="M14 20h36l-4 32H18z" fill="#FFFFFF"/><path d="M24 22v-6a8 8 0 0 1 16 0v6" stroke="#FFFFFF" stroke-width="4" fill="none"/>'
   };
   const APPS = [
-    { id: 'tiendafacil', nombre: 'TiendaFácil', clase: 'app-tf', grupo: 'tiendas' },
-    { id: 'mercadosur', nombre: 'MercadoSur', clase: 'app-ms', grupo: 'tiendas' },
-    { id: 'correo', nombre: 'Correo', clase: 'app-correo', grupo: 'otras' },
-    { id: 'banco', nombre: 'Banco Ejemplo', clase: 'app-banco', grupo: 'otras' }
+    { id: 'pasoapaso', nombre: 'Pedir ayuda', clase: 'app-pap' },
+    { id: 'tiendafacil', nombre: 'TiendaFácil', clase: 'app-tf' }
   ];
 
   function vistaIconoApp(app) {
@@ -494,14 +373,13 @@
       const icono = evento.target.closest('[data-abrir-app]');
       if (icono && opciones.alAbrirApp) opciones.alAbrirApp(icono.dataset.abrirApp);
     }
-    const grupo = (g) => APPS.filter((a) => a.grupo === g).map(vistaIconoApp).join('');
+    const iconos = APPS.map(vistaIconoApp).join('');
     return {
       id: 'inicio', nombre: 'Inicio', esTienda: false, esInicio: true,
       iniciar() {
         contenedor.className = 'pagina pagina-inicio';
         contenedor.innerHTML = `<h1 class="inicio-titulo" tabindex="-1">Tus aplicaciones</h1>
-          <div id="inicio-tiendas" class="iconos-apps" role="group" aria-label="Tiendas">${grupo('tiendas')}</div>
-          <div class="iconos-apps" role="group" aria-label="Otras aplicaciones">${grupo('otras')}</div>`;
+          <div id="inicio-apps" class="iconos-apps" role="group" aria-label="Aplicaciones">${iconos}</div>`;
         contenedor.addEventListener('click', alClic);
         alCambiar(null);
       },
@@ -512,36 +390,11 @@
     };
   }
 
-  /* ---------- Banco Ejemplo (aquí el asistente se pausa y no mira) ---------- */
-
-  function montarBanco(contenedor, alCambiar) {
-    return {
-      id: 'banco', nombre: 'Banco Ejemplo', esTienda: false, esBanco: true,
-      iniciar() {
-        contenedor.className = 'pagina pagina-banco';
-        contenedor.innerHTML = `<div class="banco-cabecera">Banco Ejemplo</div>
-          <div class="banco-cuerpo"><h1 tabindex="-1">Bienvenida a tu banco (ficticio)</h1>
-          <form class="banco-form" aria-label="Ingreso al banco (ficticio)">
-            <label for="banco-clave">Clave del banco (no escribas tu clave real)</label>
-            <input id="banco-clave" type="password" autocomplete="off">
-            <button type="button" class="btn-banco">Ingresar</button>
-          </form></div>`;
-        alCambiar(null);
-      },
-      estado: () => ({ pantalla: 'banco' }),
-      url: () => 'https://banco-ejemplo.cl/ingreso',
-      cerrarOfertaFalsa() {},
-      destruir() { contenedor.innerHTML = ''; }
-    };
-  }
-
-  const DEFINICIONES = { tiendafacil: tiendaFacil, mercadosur: mercadoSur };
+  const DEFINICIONES = { tiendafacil: tiendaFacil }; // otra tienda: ver futuro/mercadosur.js
 
   /** Monta una app del teléfono. Llamar a .iniciar() después de guardar la referencia. */
   function montar(idApp, contenedor, alCambiar, opciones) {
     if (idApp === 'inicio') return montarInicio(contenedor, alCambiar, opciones || {});
-    if (idApp === 'correo') return montarCorreo(contenedor, alCambiar);
-    if (idApp === 'banco') return montarBanco(contenedor, alCambiar);
     return montarTienda(DEFINICIONES[idApp], contenedor, alCambiar);
   }
 

@@ -1,8 +1,9 @@
 // @ts-check
 /*
- * Pruebas e2e de Paso a Paso como app móvil (viewport de un Pixel 7).
- * La mayoría abre index.html directo desde el disco (file://), igual que con
- * doble clic. La prueba de la PWA sin internet levanta un servidor local.
+ * Pruebas e2e de Paso a Paso (MVP: una tienda, TiendaFácil) en el viewport de un Pixel 7.
+ * Recorrido: incorporación → inicio → TiendaFácil → buscar → elegir → talla (con error)
+ * → agregar → carrito → pagar → modo escudo → pasarela (pausa) → confirmar → compra exitosa.
+ * La mayoría abre index.html desde el disco (file://). La prueba de la PWA usa un servidor local.
  */
 const { test, expect, devices } = require('@playwright/test');
 const http = require('http');
@@ -11,6 +12,7 @@ const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
 const URL_APP = 'file://' + path.join(RAIZ, 'index.html');
+const TOTAL_PASOS = 10;
 
 test.use({ ...devices['Pixel 7'] });
 
@@ -21,23 +23,61 @@ async function completarIncorporacion(page) {
   await page.getByRole('button', { name: 'Empezar' }).click();
 }
 
-/** Abre la app y, si se indica, toca el ícono de una app del teléfono. */
-async function abrirTelefono(page, idApp) {
+/** Abre la app y, si se pide, entra a TiendaFácil. */
+async function abrirTelefono(page, entrarATienda) {
   await page.goto(URL_APP);
   await completarIncorporacion(page);
-  if (idApp) await page.locator(`#app-${idApp}`).click();
+  if (entrarATienda) await page.locator('#app-tiendafacil').click();
 }
 
+/** En la tienda se usa la burbuja flotante; en el inicio, el ícono "Pedir ayuda". */
 async function pedirAyudaYElegirZapatillas(page) {
-  await page.locator('#btn-ayuda').click();
+  const burbuja = page.locator('#btn-ayuda');
+  if (await burbuja.isVisible()) await burbuja.click();
+  else await page.locator('#app-pasoapaso').click();
   await expect(page.locator('#tarjeta-texto')).toHaveText('¿Qué quieres comprar?');
   await page.getByRole('button', { name: 'Zapatillas', exact: true }).click();
 }
 
-/** Comprueba que el asistente esté en el paso N y resalte el elemento indicado. */
+/**
+ * La burbuja (con sus botones) no se superpone con NINGÚN texto ni elemento
+ * interactivo visible de la app, y hay exactamente una burbuja del asistente en el DOM.
+ */
+async function verificarBurbujaLimpia(page) {
+  await expect(page.locator('.globo-asistente')).toHaveCount(1);
+  expect(await page.locator('#tarjeta-acciones').count()).toBeLessThanOrEqual(1);
+  const choques = await page.evaluate(() => {
+    const burbuja = document.querySelector('#tarjeta').getBoundingClientRect();
+    const zona = document.querySelector('#pagina').getBoundingClientRect();
+    const cruzan = (a, b) => a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;
+    const recortar = (r) => ({
+      top: Math.max(r.top, zona.top), bottom: Math.min(r.bottom, zona.bottom),
+      left: Math.max(r.left, zona.left), right: Math.min(r.right, zona.right)
+    });
+    const encontrados = [];
+    document.querySelectorAll('#pagina button, #pagina input, #pagina a, #pagina svg').forEach((el) => {
+      const r = recortar(el.getBoundingClientRect());
+      if (r.bottom > r.top && cruzan(r, burbuja) && !el.closest('.sr-only')) encontrados.push(el.textContent.trim() || el.tagName);
+    });
+    const recorrido = document.createTreeWalker(document.querySelector('#pagina'), NodeFilter.SHOW_TEXT);
+    const rango = document.createRange();
+    for (let n = recorrido.nextNode(); n; n = recorrido.nextNode()) {
+      if (!n.textContent.trim() || n.parentElement.closest('.sr-only')) continue;
+      rango.selectNodeContents(n);
+      for (const r of Array.from(rango.getClientRects()).map(recortar)) {
+        if (r.bottom > r.top && cruzan(r, burbuja)) { encontrados.push(n.textContent.trim()); break; }
+      }
+    }
+    return encontrados;
+  });
+  expect(choques, 'la burbuja tapa contenido de la tienda').toEqual([]);
+}
+
+/** El asistente está en el paso N, resalta el elemento y su burbuja no tapa nada. */
 async function esperarPaso(page, numero, selector) {
-  await expect(page.locator('#tarjeta-progreso')).toHaveText(`Paso ${numero} de 9`);
+  await expect(page.locator('#tarjeta-progreso')).toHaveText(`Paso ${numero} de ${TOTAL_PASOS}`);
   await expect(page.locator('#spotlight')).toHaveAttribute('data-objetivo', selector);
+  await verificarBurbujaLimpia(page);
 }
 
 /** verification-loop: un toque incorrecto NO avanza y avisa con calma. */
@@ -49,14 +89,21 @@ async function tocarMalYVerificarQueNoAvanza(page, numero, selector, elementoInc
   await expect(page.locator('#url')).toHaveValue(urlAntes);
 }
 
-/** La hoja del asistente no debe tapar el elemento resaltado. */
-async function verificarQueLaHojaNoTapa(page, selector) {
-  const seCruzan = await page.evaluate((sel) => {
-    const objetivo = document.querySelector(sel).getBoundingClientRect();
-    const hoja = document.querySelector('#tarjeta').getBoundingClientRect();
-    return objetivo.top < hoja.bottom && hoja.top < objetivo.bottom;
-  }, selector);
-  expect(seCruzan).toBe(false);
+/** El botón de ayuda no se superpone a ningún botón ni precio visible de la pantalla actual. */
+async function verificarQuePedirAyudaNoTapa(page) {
+  const choques = await page.evaluate(() => {
+    const ayuda = document.querySelector('#btn-ayuda');
+    if (ayuda.hidden) return [];
+    const a = ayuda.getBoundingClientRect();
+    const zona = document.querySelector('#pagina').getBoundingClientRect();
+    return Array.from(document.querySelectorAll('#pagina button, #pagina .precio, #pagina .precio-grande'))
+      .map((b) => ({ b, r: b.getBoundingClientRect() }))
+      .map(({ b, r }) => ({ b, r: { left: r.left, right: r.right, top: Math.max(r.top, zona.top), bottom: Math.min(r.bottom, zona.bottom) } }))
+      .filter(({ r }) => r.bottom > r.top)
+      .filter(({ r }) => r.left < a.right && a.left < r.right && r.top < a.bottom && a.top < r.bottom)
+      .map(({ b }) => b.textContent.trim());
+  });
+  expect(choques).toEqual([]);
 }
 
 async function abrirMetricas(page) {
@@ -70,6 +117,19 @@ async function espiarVibracion(page) {
     window.__vibraciones = [];
     navigator.vibrate = (patron) => { window.__vibraciones.push(patron); return true; };
   });
+}
+
+/** Sin el asistente: compra hasta la pantalla de pago (con el mensaje falso ya cerrado). */
+async function llegarAlPagoSinAsistente(page) {
+  await abrirTelefono(page, true);
+  await page.locator('#tf-buscar').fill('zapatillas');
+  await page.locator('#tf-buscar').press('Enter');
+  await page.locator('#tf-resultados button').first().click();
+  await page.getByRole('button', { name: '37', exact: true }).click();
+  await page.locator('#tf-agregar').click();
+  await page.locator('#tf-carrito').click();
+  await page.locator('#tf-pagar').click();
+  await page.getByRole('button', { name: 'Entendido, cerrar el mensaje falso' }).click();
 }
 
 /* ---------- Pruebas ---------- */
@@ -90,27 +150,29 @@ test('0. La incorporación se completa en máximo 2 toques y no pide contraseña
   expect(toques).toBeLessThanOrEqual(2);
   await expect(page.locator('#incorporacion')).toBeHidden();
   await expect(page.locator('#pantalla-app')).toBeVisible();
-  // Pantalla de inicio del teléfono con las 4 apps y la burbuja anclada y visible
-  for (const app of ['TiendaFácil', 'MercadoSur', 'Correo', 'Banco Ejemplo']) {
-    await expect(page.getByRole('button', { name: app, exact: true })).toBeVisible();
-  }
-  await expect(page.locator('#btn-ayuda')).toBeVisible();
-  await expect(page.locator('#btn-ayuda')).toContainText('PEDIR AYUDA');
-  await expect(page.locator('#tarjeta-texto')).toContainText('Hola, soy Paso a Paso');
-  await expect(page.locator('#btn-repetir')).toBeVisible();
+  // Inicio del MVP: solo dos íconos grandes, "Pedir ayuda" primero
+  await expect(page.locator('.icono-app')).toHaveText(['Pedir ayuda', 'TiendaFácil']);
+  // En el inicio NO aparece la burbuja flotante
+  await expect(page.locator('#btn-ayuda')).toBeHidden();
+  // Saludo en una burbuja de chat, con Repetir, que no tapa los íconos
+  await expect(page.locator('#tarjeta-texto')).toHaveText('Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda.');
+  await expect(page.getByRole('button', { name: 'Repetir' })).toBeVisible();
+  await verificarBurbujaLimpia(page);
 });
 
-test('1. Recorrido completo en TiendaFácil: error en la talla, modo escudo y vibración', async ({ page }) => {
+test('1. Recorrido completo en TiendaFácil: error en la talla, escudo, pasarela en pausa y compra', async ({ page }) => {
   await espiarVibracion(page);
-  await abrirTelefono(page);
+  await abrirTelefono(page, false);
   await pedirAyudaYElegirZapatillas(page);
 
-  // Paso 1 en la pantalla de inicio: abrir la tienda (Correo no es una tienda)
-  await esperarPaso(page, 1, '#inicio-tiendas');
-  await tocarMalYVerificarQueNoAvanza(page, 1, '#inicio-tiendas', '#app-correo');
+  // Paso 1 en el inicio: abrir la tienda. La respuesta de la persona aparece como globo claro.
+  await esperarPaso(page, 1, '#app-tiendafacil');
+  await expect(page.locator('#globo-persona')).toHaveText('Zapatillas');
+  await tocarMalYVerificarQueNoAvanza(page, 1, '#app-tiendafacil', '#app-pasoapaso');
   await page.locator('#app-tiendafacil').click();
 
   await esperarPaso(page, 2, '#tf-form-busqueda');
+  await expect(page.locator('#globo-persona')).toBeHidden(); // la respuesta se vio una sola vez
   await page.locator('#tf-buscar').click();
 
   await esperarPaso(page, 3, '#tf-form-busqueda');
@@ -120,18 +182,20 @@ test('1. Recorrido completo en TiendaFácil: error en la talla, modo escudo y vi
   await esperarPaso(page, 4, '#tf-resultados');
   await page.locator('#tf-resultados button').first().click();
 
-  // Paso de talla: primero un error (tocar "Agregar" antes de elegir talla)
+  // Paso de talla: error demostrativo (tocar "Agregar" antes de elegir talla)
   await esperarPaso(page, 5, '#tf-tallas');
+  await expect(page.locator('#tf-agregar')).toBeVisible(); // la burbuja no tapa "Agregar al carrito"
   await tocarMalYVerificarQueNoAvanza(page, 5, '#tf-tallas', '#tf-agregar');
   await expect(page.locator('#tf-carrito')).toHaveAccessibleName('Carrito, 0 productos');
   await page.getByRole('button', { name: '38', exact: true }).click();
 
   await esperarPaso(page, 6, '#tf-agregar');
   await expect(page.locator('#tarjeta-texto')).toHaveText('Toca el botón morado, Agregar al carrito.');
-  await verificarQueLaHojaNoTapa(page, '#tf-agregar');
+  await verificarQuePedirAyudaNoTapa(page);
   // Cambiar de talla está permitido (no es un error)
   await page.getByRole('button', { name: '39', exact: true }).click();
   await expect(page.locator('#tarjeta-aviso')).toBeHidden();
+  await verificarBurbujaLimpia(page);
   await page.locator('#tf-agregar').click();
 
   await esperarPaso(page, 7, '#tf-carrito');
@@ -143,6 +207,7 @@ test('1. Recorrido completo en TiendaFácil: error en la talla, modo escudo y vi
   // Modo escudo automático
   const escudo = page.getByRole('alertdialog');
   await expect(escudo).toBeVisible();
+  await expect(page.locator('.globo-asistente')).toHaveCount(1); // el escudo reemplaza la burbuja anterior
   await expect(escudo).toContainText('Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.');
   await expect(escudo.locator('li')).toHaveText([
     'No transfieras fuera de la tienda.', 'No entregues claves.', 'Si dudas, llama a un familiar.'
@@ -153,17 +218,34 @@ test('1. Recorrido completo en TiendaFácil: error en la talla, modo escudo y vi
   await expect(page.locator('#escudo-bloqueo')).toContainText('Ese mensaje es falso');
   await expect(page.locator('#url')).toHaveValue('https://tiendafacil.cl/pago');
   await page.getByRole('button', { name: 'Entendido, cerrar el mensaje falso' }).click();
-  await expect(escudo).toBeHidden();
+  await expect(escudo).toHaveCount(0);
   await expect(page.locator('#tf-oferta')).toHaveCount(0);
 
-  await esperarPaso(page, 9, '#tf-confirmar');
-  // Revisar o corregir un dato del formulario no cuenta como error
+  // Pagar con el banco: corregir un dato del formulario no cuenta como error
+  await esperarPaso(page, 9, '#tf-pagar-banco');
+  await expect(page.locator('#tarjeta-privacidad')).toContainText('Oculté 4 datos privados');
   await page.getByLabel('Dirección de despacho').click();
   await expect(page.locator('#tarjeta-aviso')).toBeHidden();
+  await page.locator('#tf-pagar-banco').click();
+
+  // Pasarela: el asistente se pausa y no mira
+  await expect(page.locator('#url')).toHaveValue(/^https:\/\/pasarela-ficticia\.cl\//);
+  await expect(page.locator('#btn-ayuda')).toHaveText(/EN PAUSA/);
+  await expect(page.locator('#globo-alerta-titulo')).toHaveText(/⚠\s*Cuidado/);
+  await expect(page.locator('#tarjeta-texto')).toHaveText('Aquí no miro. Recuerda: nunca compartas tu clave con nadie.');
+  await expect(page.locator('#spotlight')).toBeHidden();
+  await verificarBurbujaLimpia(page);
+  await page.getByRole('button', { name: /Autorizar pago/ }).click();
+
+  // De vuelta en la tienda: el asistente se reactiva solo para el último paso
+  await esperarPaso(page, 10, '#tf-confirmar');
+  await expect(page.locator('#btn-ayuda')).not.toHaveText(/EN PAUSA/);
   await page.locator('#tf-confirmar').click();
 
   await expect(page.locator('#url')).toHaveValue('https://tiendafacil.cl/compra-exitosa');
   await expect(page.locator('#tarjeta-texto')).toHaveText('¡Lo lograste! Hiciste la compra por tu cuenta.');
+  await expect(page.getByText('Pedido TF-10293 (ficticio)')).toBeVisible();
+  await verificarBurbujaLimpia(page); // la burbuja final no tapa la confirmación
 
   // Vibración breve en cada error y doble en el modo escudo
   const vibraciones = await page.evaluate(() => window.__vibraciones);
@@ -178,93 +260,27 @@ test('1. Recorrido completo en TiendaFácil: error en la talla, modo escudo y vi
   await expect(lista).toContainText('4 campos');
 });
 
-test('2. Recorrido completo en MercadoSur con el mismo guion, incluida la pausa en pago externo', async ({ page }) => {
-  await abrirTelefono(page, 'mercadosur');
-  await pedirAyudaYElegirZapatillas(page);
-
-  await esperarPaso(page, 2, '#ms-btn-menu');
-  await expect(page.locator('#tarjeta-texto')).toHaveText('Toca el botón Menú, arriba a la izquierda.');
-  await tocarMalYVerificarQueNoAvanza(page, 2, '#ms-btn-menu', '.ms-logo');
-  await page.locator('#ms-btn-menu').click();
-  await esperarPaso(page, 3, '#ms-form-busqueda');
-  // Cerrar el menú no deja a la persona atascada
-  await page.getByRole('button', { name: 'Cerrar menú' }).click();
-  await expect(page.locator('#tarjeta-aviso')).toHaveText('Esa no era. No pasa nada, volvamos un paso atrás.');
-  await expect(page.locator('#ms-menu')).toBeVisible();
-  await page.locator('#ms-buscar').fill('zapatillas');
-  await page.locator('#ms-menu').getByRole('button', { name: 'Buscar' }).click();
-
-  await esperarPaso(page, 4, '#ms-resultados');
-  await page.locator('#ms-resultados button').nth(1).click();
-
-  await esperarPaso(page, 5, '#ms-tallas');
-  await page.getByRole('button', { name: '40', exact: true }).click();
-
-  await esperarPaso(page, 6, '#ms-agregar');
-  await expect(page.locator('#tarjeta-texto')).toHaveText('Toca el botón verde, Añadir.');
-  await page.getByRole('button', { name: 'Añadir' }).click();
-
-  // El carrito está en la barra de abajo: la hoja sube para no taparlo
-  await esperarPaso(page, 7, '#ms-carrito');
-  await expect(page.locator('#tarjeta')).toHaveClass(/hoja-arriba/);
-  await verificarQueLaHojaNoTapa(page, '#ms-carrito');
-  await page.locator('#ms-carrito').click();
-
-  await esperarPaso(page, 8, '#ms-pagar');
-  await page.getByRole('button', { name: 'Ir a pagar' }).click();
-
-  await esperarPaso(page, 9, '#ms-confirmar');
-  await page.getByRole('button', { name: 'Continuar al pago' }).click();
-
-  // Pago externo: el asistente se pausa y no mira
-  await expect(page.locator('#url')).toHaveValue(/^https:\/\/pago-externo\.cl\//);
+test('2. En la pasarela de pago la burbuja se pausa aunque no se haya pedido ayuda', async ({ page }) => {
+  await llegarAlPagoSinAsistente(page);
+  await page.locator('#tf-pagar-banco').click();
+  await expect(page.locator('#btn-ayuda')).toHaveText(/EN PAUSA/);
   await expect(page.locator('#tarjeta-texto')).toHaveText('Aquí no miro. Recuerda: nunca compartas tu clave con nadie.');
-  await expect(page.locator('#spotlight')).toBeHidden();
-
-  await page.getByRole('button', { name: 'Autorizar pago' }).click();
-  await expect(page.locator('#url')).toHaveValue('https://mercadosur.cl/gracias');
-  await expect(page.locator('#tarjeta-texto')).toHaveText('¡Lo lograste! Hiciste la compra por tu cuenta.');
-});
-
-test('3. En Correo la burbuja no aparece', async ({ page }) => {
-  await abrirTelefono(page, 'correo');
-  await expect(page.locator('#url')).toHaveValue('https://correo.ejemplo.cl/bandeja');
-  await expect(page.locator('#btn-ayuda')).toBeHidden();
-  await expect(page.locator('#tarjeta')).toBeHidden();
-  await expect(page.locator('#spotlight')).toBeHidden();
-  // Al volver al inicio, la burbuja reaparece
-  await page.getByRole('button', { name: 'Inicio' }).click();
-  await expect(page.locator('#btn-ayuda')).toBeVisible();
-});
-
-test('4. En Banco Ejemplo la burbuja se pausa y no mira', async ({ page }) => {
-  await abrirTelefono(page, 'banco');
-  await expect(page.locator('#url')).toHaveValue(/^https:\/\/banco-ejemplo\.cl\//);
-  await expect(page.locator('#tarjeta-texto')).toHaveText('Aquí no miro. Recuerda: nunca compartas tu clave con nadie.');
-  await expect(page.locator('#spotlight')).toBeHidden();
-  await page.locator('#btn-cerrar').click();
-  const burbuja = page.locator('#btn-ayuda');
-  await expect(burbuja).toBeVisible();
-  await expect(burbuja).toHaveText(/EN PAUSA/);
-  await burbuja.click();
-  await expect(page.locator('#tarjeta-texto')).toHaveText('Aquí no miro. Recuerda: nunca compartas tu clave con nadie.');
-  // No se "envió" nada del banco a la IA
+  await expect(page.getByRole('button', { name: /Autorizar pago/ })).toBeVisible();
+  // Tocar EN PAUSA repite la advertencia
+  await page.locator('#btn-ayuda').click();
+  await expect(page.locator('#globo-alerta-titulo')).toBeVisible();
+  // No se "envió" nada de la pasarela a la IA: lo último leído es el pago de la tienda
   await abrirMetricas(page);
-  await expect(page.locator('#vista-ia')).not.toContainText('Clave del banco');
+  await expect(page.locator('#vista-ia')).toContainText('[OCULTO]');
+  await expect(page.locator('#vista-ia')).not.toContainText('Monto');
+  await page.locator('#btn-metricas-cerrar').click();
+  await page.getByRole('button', { name: /Autorizar pago/ }).click();
+  await expect(page.locator('#btn-ayuda')).not.toHaveText(/EN PAUSA/);
+  await expect(page.locator('#tarjeta')).toBeHidden();
 });
 
-test('5. Los campos sensibles aparecen como [OCULTO]', async ({ page }) => {
-  // Se usa la tienda SIN el asistente para llegar al pago
-  await abrirTelefono(page, 'tiendafacil');
-  await page.locator('#tf-buscar').fill('zapatillas');
-  await page.locator('#tf-buscar').press('Enter');
-  await page.locator('#tf-resultados button').first().click();
-  await page.getByRole('button', { name: '37', exact: true }).click();
-  await page.locator('#tf-agregar').click();
-  await page.locator('#tf-carrito').click();
-  await page.locator('#tf-pagar').click();
-  await page.getByRole('button', { name: 'Entendido, cerrar el mensaje falso' }).click();
-
+test('3. Los campos sensibles aparecen como [OCULTO]', async ({ page }) => {
+  await llegarAlPagoSinAsistente(page);
   await abrirMetricas(page);
   const vista = page.locator('#vista-ia');
   await expect(vista).toContainText('[OCULTO]');
@@ -287,8 +303,8 @@ test('5. Los campos sensibles aparecen como [OCULTO]', async ({ page }) => {
   expect(resultado.camposOcultos).toBe(2);
 });
 
-test('6. Tres errores en el mismo paso ofrecen llamar a un familiar', async ({ page }) => {
-  await abrirTelefono(page, 'tiendafacil');
+test('4. Tres errores en el mismo paso ofrecen llamar a un familiar', async ({ page }) => {
+  await abrirTelefono(page, true);
   await pedirAyudaYElegirZapatillas(page);
   await esperarPaso(page, 2, '#tf-form-busqueda');
   for (let i = 0; i < 3; i++) await page.locator('#tf-carrito').click();
@@ -296,20 +312,33 @@ test('6. Tres errores en el mismo paso ofrecen llamar a un familiar', async ({ p
   await page.getByRole('button', { name: /Llamar a un familiar/ }).click();
   await expect(page.locator('#tarjeta-aviso')).toContainText('simulada');
   await expect(page.locator('#url')).toHaveValue('https://tiendafacil.cl/');
+  await expect(page.locator('.globo-asistente')).toHaveCount(1);
 });
 
-test('7. Una búsqueda sin resultados no salta pasos ni pide llamar a un familiar', async ({ page }) => {
-  await abrirTelefono(page, 'tiendafacil');
+test('5. Una búsqueda sin resultados no salta pasos ni pide llamar a un familiar', async ({ page }) => {
+  await abrirTelefono(page, true);
   await pedirAyudaYElegirZapatillas(page);
   await page.locator('#tf-buscar').fill('televisor');
   await page.locator('#tf-buscar').press('Enter');
   await expect(page.locator('#tarjeta-texto')).not.toContainText('familiar');
-  await expect(page.locator('#tarjeta-progreso')).toHaveText('Paso 2 de 9');
+  await expect(page.locator('#tarjeta-progreso')).toHaveText(`Paso 2 de ${TOTAL_PASOS}`);
   await expect(page.locator('#spotlight')).toHaveAttribute('data-objetivo', '#tf-form-busqueda');
 });
 
-test('8. Accesibilidad móvil: botones con nombre y de al menos 56px, sin gestos obligatorios', async ({ page }) => {
-  await abrirTelefono(page);
+test('6. "Ocultar" dice cómo volver y el botón de ayuda retoma el mismo paso', async ({ page }) => {
+  await abrirTelefono(page, true);
+  await pedirAyudaYElegirZapatillas(page);
+  await esperarPaso(page, 2, '#tf-form-busqueda');
+  await page.getByRole('button', { name: 'Ocultar' }).click();
+  await expect(page.locator('#tarjeta-texto')).toHaveText('Si me necesitas, toca Pedir ayuda.');
+  await expect(page.locator('#spotlight')).toBeHidden();
+  await expect(page.locator('.globo-asistente')).toHaveCount(1);
+  await page.locator('#btn-ayuda').click();
+  await esperarPaso(page, 2, '#tf-form-busqueda');
+});
+
+test('7. Accesibilidad móvil: botones con nombre y de al menos 56px, nombres de apps completos', async ({ page }) => {
+  await abrirTelefono(page, false);
 
   const revisarBotones = () => page.evaluate(() => {
     const nombre = (b) => (b.getAttribute('aria-label') || b.textContent || '').trim();
@@ -320,19 +349,24 @@ test('8. Accesibilidad móvil: botones con nombre y de al menos 56px, sin gestos
       .map(({ b, r }) => `${nombre(b) || '(sin nombre)'} ${Math.round(r.width)}x${Math.round(r.height)}`);
   });
 
-  // Inicio del teléfono + bienvenida
   expect(await revisarBotones()).toEqual([]);
-  // Tienda con el asistente preguntando
+  // Ningún nombre de app se trunca y ocupa como máximo 2 líneas
+  const nombresMal = await page.evaluate(() => Array.from(document.querySelectorAll('.icono-app span')).filter((n) => {
+    const alturaLinea = parseFloat(getComputedStyle(n).lineHeight);
+    const boton = n.closest('button');
+    return n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().height > alturaLinea * 2 + 1 ||
+      getComputedStyle(n).textOverflow === 'ellipsis' || boton.scrollWidth > boton.clientWidth + 1;
+  }).map((n) => n.textContent));
+  expect(nombresMal).toEqual([]);
+
   await page.locator('#app-tiendafacil').click();
   await pedirAyudaYElegirZapatillas(page);
   expect(await revisarBotones()).toEqual([]);
-  // Ficha de producto con tallas
   await page.locator('#tf-buscar').fill('zapatillas');
   await page.locator('#tf-buscar').press('Enter');
   await page.locator('#tf-resultados button').first().click();
   expect(await revisarBotones()).toEqual([]);
-  // Ajustes
-  await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.locator('#btn-ajustes').click();
   expect(await revisarBotones()).toEqual([]);
 
   // Todos los campos tienen etiqueta
@@ -340,8 +374,8 @@ test('8. Accesibilidad móvil: botones con nombre y de al menos 56px, sin gestos
     .filter((i) => !document.querySelector(`label[for="${i.id}"]`) && !i.getAttribute('aria-label')).length);
   expect(sinEtiqueta).toBe(0);
 
-  // La tarjeta anuncia los cambios con aria-live="polite"
-  await expect(page.locator('#tarjeta [aria-live="polite"]')).toHaveCount(1);
+  // Las burbujas se anuncian con aria-live="polite"
+  await expect(page.locator('#tarjeta')).toHaveAttribute('aria-live', 'polite');
 
   // Tamaño de texto A++ y vibración desactivable
   await page.getByRole('button', { name: 'Texto muy grande' }).click();
@@ -355,11 +389,39 @@ test('8. Accesibilidad móvil: botones con nombre y de al menos 56px, sin gestos
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('8. El botón de ayuda no aparece en el inicio y no tapa ningún botón ni precio', async ({ page }) => {
+  await abrirTelefono(page, false);
+  await page.locator('#btn-cerrar').click(); // "Ocultar" la bienvenida
+  await expect(page.locator('#btn-ayuda')).toBeHidden();
+  await page.locator('#app-tiendafacil').click();
+  await expect(page.locator('#btn-ayuda')).toBeVisible();
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.locator('#tf-buscar').fill('zapatillas');
+  await page.locator('#tf-buscar').press('Enter');
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.locator('#tf-resultados button').first().click();
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.getByRole('button', { name: '38', exact: true }).click();
+  await page.locator('#tf-agregar').click();
+  await page.locator('#tf-carrito').click();
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.locator('#tf-pagar').click();
+  await page.getByRole('button', { name: 'Entendido, cerrar el mensaje falso' }).click();
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.locator('#tf-pagar-banco').click();
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.getByRole('button', { name: /Autorizar pago/ }).click();
+  await page.locator('#tf-confirmar').click();
+  await verificarQuePedirAyudaNoTapa(page);
+  await page.locator('#btn-inicio').click();
+  await expect(page.locator('#btn-ayuda')).toBeHidden();
+});
+
 test('9. PWA: manifest correcto e instalable, y funciona sin internet', async ({ page, context }) => {
   const manifest = JSON.parse(fs.readFileSync(path.join(RAIZ, 'manifest.json'), 'utf8'));
   expect(manifest).toMatchObject({
     name: 'Paso a Paso', short_name: 'PEDIR AYUDA', display: 'standalone', orientation: 'portrait',
-    theme_color: '#1E3A8A', background_color: '#FAF7F0', start_url: './'
+    theme_color: '#1D4ED8', background_color: '#FAF7F0', start_url: './'
   });
   for (const tamano of ['192x192', '512x512']) {
     const icono = manifest.icons.find((i) => i.sizes === tamano);
@@ -390,8 +452,9 @@ test('9. PWA: manifest correcto e instalable, y funciona sin internet', async ({
     await context.setOffline(true);
     await page.reload();
     await completarIncorporacion(page);
-    await expect(page.locator('#btn-ayuda')).toBeVisible();
+    await expect(page.locator('#app-pasoapaso')).toBeVisible();
     await page.locator('#app-tiendafacil').click();
+    await expect(page.locator('#btn-ayuda')).toBeVisible();
     await expect(page.locator('#tf-buscar')).toBeVisible();
   } finally {
     await context.setOffline(false);

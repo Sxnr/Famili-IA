@@ -2,7 +2,7 @@
 
 > Prototipo de hackathon · datos ficticios · IA simulada
 
-**Paso a Paso** es una **app móvil** (PWA instalable) con IA para que **las personas mayores compren solas en cualquier tienda online**. Se ve como una **burbuja flotante azul "PEDIR AYUDA"** encima de la app de la tienda. Al tocarla, guía a la persona con **una instrucción a la vez**, por voz y con texto grande. Además la protege de estafas con el **modo escudo**.
+**Paso a Paso** es una **app móvil** (PWA instalable) con IA para que **las personas mayores compren solas en cualquier tienda online**. Se ve como una **burbuja flotante azul "PEDIR AYUDA"** encima de la app de la tienda. Al tocarla, guía a la persona con **una instrucción a la vez**, en **globos de chat** que apuntan al botón que hay que tocar, por voz y con texto grande. Además la protege de estafas con el **modo escudo**.
 
 El foco es la persona mayor, no la tienda. El asistente **nunca toca ni compra por ella**: solo le muestra dónde tocar.
 
@@ -48,17 +48,18 @@ En este prototipo todo eso se simula dentro de un **teléfono de mentira**, con 
 ## Recorrido de la demo
 
 1. **Incorporación, en 2 toques.** Un chat genérico, tipo WhatsApp, donde la hija escribe: *"Abuela, te mando tu ayudante..."*. Primer toque: el enlace. Segundo toque: "Empezar". No hay registro, ni correo, ni contraseña (simulado).
-2. **Saludo hablado**, sin tutorial: *"Hola, soy Paso a Paso..."*, con el botón Repetir. La voz parte dentro del toque en "Empezar", como exige Chrome Android.
-3. **Pantalla de inicio del teléfono** con las apps TiendaFácil, MercadoSur, Correo y Banco Ejemplo. La burbuja **PEDIR AYUDA** queda anclada abajo a la derecha. No se arrastra.
-4. Toca **PEDIR AYUDA**. El asistente pregunta *"¿Qué quieres comprar?"*. Se responde con el botón **Zapatillas** o con el micrófono (simulado). El paso 1 es tocar el ícono de una tienda.
-5. En cada paso el objetivo se resalta con un borde azul animado, el resto se oscurece y la instrucción se lee en voz alta, en una **hoja inferior**. Si el objetivo está abajo (por ejemplo, el carrito de MercadoSur), **la hoja sube** para no taparlo.
-6. Si la persona toca el lugar equivocado, el teléfono **vibra** y el asistente dice *"Esa no era. No pasa nada, volvamos un paso atrás"*. Con 3 errores en el mismo paso ofrece llamar a un familiar.
-7. **Modo escudo, en el pago de TiendaFácil.** Aparece una oferta falsa de "transferencia con 50% de descuento". El asistente se activa solo, con una **vibración doble** y una alerta naranja con tres reglas. Si la persona toca el mensaje falso, el asistente lo bloquea.
-8. **Pagos externos.** En MercadoSur se paga en `pago-externo.cl` y el asistente se pausa: *"Aquí no miro. Recuerda: nunca compartas tu clave con nadie"*.
-9. **Banco Ejemplo.** La burbuja se pone **EN PAUSA**, con el mismo mensaje, y no lee nada.
-10. **Correo.** La burbuja **no aparece**.
-11. **Ajustes:** tamaño del texto (A, A+, A++), voz y vibración, cada una con sí o no.
-12. **Métricas para el jurado:** se abren desde Ajustes o con la tecla **M**, y tienen un botón "Reiniciar demo".
+2. **Saludo hablado**, sin tutorial: *"Hola, soy Paso a Paso..."*, en un globo de chat con el botón Repetir. La voz parte dentro del toque en "Empezar", como exige Chrome Android.
+3. **Pantalla de inicio del teléfono.** Es una grilla de 2 columnas con íconos de 72px y nombres completos. **"Pedir ayuda"** (Paso a Paso) va primero, seguida de TiendaFácil, MercadoSur, Correo y Banco Ejemplo. En el inicio no hay burbuja flotante.
+4. Toca **Pedir ayuda**. El asistente pregunta *"¿Qué quieres comprar?"*. La persona responde con el botón **Zapatillas** o con el micrófono (simulado), y su respuesta aparece como un **globo claro** al lado contrario, como en un chat. El paso 1 es tocar el ícono de TiendaFácil.
+5. **Dentro de la tienda** aparece la burbuja flotante **PEDIR AYUDA**, abajo a la derecha. No se arrastra y tiene su propia franja, así que nunca tapa botones ni texto.
+6. **Un globo azul en cada paso.** Aparece junto al objetivo, arriba o abajo según el espacio, **nunca lo tapa** y su **colita apunta** al botón. Hay un solo globo a la vez y cambia con una transición suave. El progreso se muestra con puntos y el texto "Paso 7 de 9". El resto de la pantalla se oscurece apenas un 28% y el objetivo lleva un borde azul de 4px con un pulso sutil. Al lado del globo van tres botones circulares: 🔊 **Repetir**, ? **No entiendo** y ✕ **Ocultar**. Ocultar responde *"Si me necesitas, toca Pedir ayuda"*.
+7. Si la persona toca el lugar equivocado, el teléfono **vibra** y el asistente dice *"Esa no era. No pasa nada, volvamos un paso atrás"*. Con 3 errores en el mismo paso ofrece llamar a un familiar.
+8. **Modo escudo, en el pago de TiendaFácil.** Aparece una oferta falsa de "transferencia con 50% de descuento". El asistente se activa solo, con una **vibración doble** y un **globo de alerta naranja** con ⚠ y la palabra "Cuidado", además de tres reglas. Si la persona toca el mensaje falso, el asistente lo bloquea.
+9. **Pagos externos.** En MercadoSur se paga en `pago-externo.cl` y el asistente se pausa: *"Aquí no miro. Recuerda: nunca compartas tu clave con nadie"*.
+10. **Banco Ejemplo.** La burbuja se pone **EN PAUSA**, con el mismo mensaje, y no lee nada.
+11. **Correo.** La burbuja **no aparece**.
+12. **Ajustes:** tamaño del texto (A, A+, A++), voz y vibración, cada una con sí o no.
+13. **Métricas para el jurado:** se abren desde Ajustes o con la tecla **M**, y tienen un botón "Reiniciar demo".
 
 ## Límites de privacidad
 
@@ -88,6 +89,7 @@ La voz (texto a voz) **sí es real**: usa `speechSynthesis` con voz es-CL, o si 
 - Objetivos táctiles de **56×56px o más** en toda la app. La burbuja mide 72px o más.
 - Texto base de 20px y texto de la hoja de 24px. Botones A, A+ y A++ para 20, 24 o 28px.
 - **Áreas seguras.** Se usa `env(safe-area-inset-*)`, así que nada queda bajo la muesca ni bajo la barra de navegación.
+- **Globos de chat con contraste de 4.5:1 o más.** Asistente: blanco sobre `#1E3A8A`, 10.4:1. Persona: `#1F1F1F` sobre `#DCE6F0`, 13.0:1. Alerta: blanco sobre `#B45309`, 5.0:1. Avisos: negro sobre ámbar `#FCD34D`, 11.4:1. Los globos tienen `role="status"` / `aria-live="polite"` y se leen en voz alta. **Nada depende solo del color:** las alertas llevan ⚠ y la palabra "Cuidado". La franja de prototipo es gris neutro, para que el ámbar quede solo para alertas.
 - **Contraste de 4.5:1 o más**, verificado en `styles.css`. **Azul marino** `#1E3A8A` es el asistente. **Naranjo** `#B45309` o **ámbar** `#FCD34D` son alertas, nunca rojo. Las tiendas no usan esos colores (TiendaFácil es morada y MercadoSur verde).
 - Todo se puede usar con teclado y el foco se ve sobre cualquier fondo. La hoja tiene `aria-live="polite"`, el escudo usa `role="alertdialog"` y en los modales el foco queda atrapado.
 - No hay límites de tiempo, se respeta `prefers-reduced-motion`, el lenguaje es simple y no hay contraseñas que memorizar.
@@ -115,8 +117,11 @@ Las pruebas corren con el viewport de un **Pixel 7**:
 5. Los campos sensibles aparecen como `[OCULTO]`.
 6. Con 3 errores en el mismo paso, el asistente ofrece llamar a un familiar.
 7. Una búsqueda sin resultados no salta pasos.
-8. Accesibilidad: botones con nombre accesible y de 56px o más, campos con etiqueta, `aria-live`, A++, vibración desactivable y pantalla completa sin scroll horizontal.
+Además, en cada paso de las dos tiendas se comprueba que **el globo no se superpone con el objetivo**, comparando sus bounding boxes.
+
+8. Accesibilidad: ningún nombre de app se trunca, botones con nombre accesible y de 56px o más, campos con etiqueta, `aria-live`, A++, vibración desactivable y pantalla completa sin scroll horizontal.
 9. PWA: el manifest y los íconos son correctos, y la app funciona **sin internet** gracias al service worker, con un servidor local y luego desconectada.
+10. PEDIR AYUDA no tapa ningún botón en ninguna pantalla de las tiendas ni del banco, y no aparece en el inicio.
 
 ## Skills de ECC usadas
 

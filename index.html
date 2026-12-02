@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1E3A8A">
+  <meta name="theme-color" content="#1D4ED8">
   <meta name="description" content="Paso a Paso: ayudante para que las personas mayores compren solas en tiendas online.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -56,44 +56,57 @@
         <!-- Resaltado (spotlight): se dibuja dentro de la pantalla -->
         <div id="spotlight" class="spotlight" aria-hidden="true" hidden></div>
 
-        <!-- Burbuja flotante de Paso a Paso (fija abajo a la derecha, no se arrastra) -->
+        <!-- Burbuja flotante de Paso a Paso: solo dentro de la tienda (en pausa en la pasarela de pago).
+             Fija abajo a la derecha en su propia franja: nunca tapa contenido. -->
         <button type="button" id="btn-ayuda" class="btn-ayuda" hidden>
           <span class="icono-ayuda" aria-hidden="true">✋</span>
           <span id="btn-ayuda-texto">PEDIR AYUDA</span>
         </button>
 
-        <!-- Modo escudo: hoja de alerta automática ante estafas -->
-        <section id="escudo" class="hoja escudo" role="alertdialog" aria-labelledby="escudo-titulo" aria-describedby="escudo-texto" hidden>
-          <h2 id="escudo-titulo"><span aria-hidden="true">⚠</span> Modo escudo</h2>
-          <p id="escudo-texto" class="escudo-texto">Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.</p>
-          <p id="escudo-bloqueo" class="escudo-bloqueo" role="status" hidden></p>
-          <ol class="reglas">
-            <li>No transfieras fuera de la tienda.</li>
-            <li>No entregues claves.</li>
-            <li>Si dudas, llama a un familiar.</li>
-          </ol>
-          <button type="button" id="btn-escudo-cerrar" class="btn-alerta">Entendido, cerrar el mensaje falso</button>
-        </section>
+        <!-- Asistente: UNA sola burbuja a la vez. Se vuelve a dibujar desde una plantilla en cada
+             paso (la anterior y sus botones se eliminan del DOM). Va junto al objetivo y nunca tapa
+             texto ni botones de la tienda. -->
+        <section id="tarjeta" class="conversacion" aria-label="Paso a Paso" role="status" aria-live="polite" hidden></section>
 
-        <!-- Tarjeta del asistente: hoja inferior (sube si tapa el objetivo) -->
-        <section id="tarjeta" class="hoja tarjeta" aria-labelledby="tarjeta-titulo" hidden>
-          <div class="tarjeta-cabecera">
-            <h2 id="tarjeta-titulo">Paso a Paso</h2>
-            <span id="tarjeta-progreso" class="progreso"></span>
-            <button type="button" id="btn-cerrar" class="btn-secundario">Cerrar</button>
+        <template id="plantilla-globo">
+          <p id="globo-persona" class="globo-persona" hidden></p>
+          <div id="globo" class="globo globo-asistente">
+            <p id="globo-alerta-titulo" class="globo-alerta-titulo" hidden><span aria-hidden="true">⚠</span> Cuidado</p>
+            <div id="progreso-fila" class="progreso-fila">
+              <span id="progreso-puntos" class="progreso-puntos" aria-hidden="true"></span>
+              <span id="tarjeta-progreso" class="progreso"></span>
+            </div>
+            <div id="tarjeta-mensaje" class="tarjeta-mensaje">
+              <p id="tarjeta-aviso" class="aviso" hidden></p>
+              <p id="tarjeta-texto" class="tarjeta-texto"></p>
+              <p id="tarjeta-explicacion" class="explicacion" hidden></p>
+            </div>
+            <p id="tarjeta-privacidad" class="aviso-privacidad" hidden></p>
+            <p id="escuchando" class="escuchando" hidden><span class="punto-rojo" aria-hidden="true"></span> Escuchando...</p>
+            <div id="tarjeta-opciones" class="opciones"></div>
+            <!-- Botones DENTRO de la burbuja, como su fila inferior -->
+            <div id="tarjeta-acciones" class="acciones-circulares">
+              <button type="button" id="btn-repetir" class="btn-circular" data-accion-globo="repetir"><span class="circulo" aria-hidden="true">🔊</span><span class="etiqueta-circular">Repetir</span></button>
+              <button type="button" id="btn-no-entiendo" class="btn-circular" data-accion-globo="no-entiendo"><span class="circulo" aria-hidden="true">?</span><span class="etiqueta-circular">No entiendo</span></button>
+              <button type="button" id="btn-cerrar" class="btn-circular" data-accion-globo="ocultar"><span class="circulo" aria-hidden="true">✕</span><span class="etiqueta-circular">Ocultar</span></button>
+            </div>
           </div>
-          <div id="tarjeta-mensaje" class="tarjeta-mensaje" aria-live="polite" aria-atomic="true">
-            <p id="tarjeta-aviso" class="aviso" hidden></p>
-            <p id="tarjeta-texto" class="tarjeta-texto"></p>
-            <p id="tarjeta-explicacion" class="explicacion" hidden></p>
+        </template>
+
+        <!-- Modo escudo: burbuja de alerta automática ante estafas (la única que ocupa más espacio) -->
+        <template id="plantilla-escudo">
+          <div id="escudo" class="globo globo-asistente globo-alerta" role="alertdialog" aria-labelledby="escudo-titulo" aria-describedby="escudo-texto">
+            <h2 id="escudo-titulo" class="globo-alerta-titulo"><span aria-hidden="true">⚠</span> Cuidado: modo escudo</h2>
+            <p id="escudo-texto" class="escudo-texto">Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.</p>
+            <p id="escudo-bloqueo" class="escudo-bloqueo" hidden></p>
+            <ol class="reglas">
+              <li>No transfieras fuera de la tienda.</li>
+              <li>No entregues claves.</li>
+              <li>Si dudas, llama a un familiar.</li>
+            </ol>
+            <button type="button" id="btn-escudo-cerrar" class="btn-alerta" data-accion-globo="cerrar-escudo">Entendido, cerrar el mensaje falso</button>
           </div>
-          <p id="escuchando" class="escuchando" role="status" hidden><span class="punto-rojo" aria-hidden="true"></span> Escuchando...</p>
-          <div id="tarjeta-opciones" class="opciones"></div>
-          <div id="tarjeta-acciones" class="tarjeta-acciones">
-            <button type="button" id="btn-repetir" class="btn-secundario">Repetir</button>
-            <button type="button" id="btn-no-entiendo" class="btn-secundario">No entiendo</button>
-          </div>
-        </section>
+        </template>
 
         <!-- Ajustes de Paso a Paso -->
         <div id="ajustes" class="capa-modal" hidden>

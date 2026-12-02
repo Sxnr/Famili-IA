@@ -63,6 +63,12 @@
       accionEsperada: 'pagar'
     },
     {
+      id: 'pagarBanco',
+      texto: 'Paga en la página segura de tu banco.',
+      explicacion: 'Te llevo a la página de tu banco. Ahí yo no miro, para cuidar tu clave.',
+      accionEsperada: 'pagar-banco'
+    },
+    {
       id: 'confirmar',
       texto: 'Revisa tus datos y toca el botón para confirmar.',
       explicacion: 'Si tu nombre y dirección están bien, toca el botón para terminar.',

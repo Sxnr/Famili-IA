@@ -18,7 +18,7 @@
   // Tipos de autocompletado de tarjetas y contraseñas (no dependen del idioma de la etiqueta)
   const PATRON_AUTOCOMPLETAR_SENSIBLE = /^(cc-|current-password|new-password|one-time-code)/;
 
-  const DOMINIOS_PROTEGIDOS = Object.freeze(['pago-externo.cl', 'banco-ejemplo.cl']);
+  const DOMINIOS_PROTEGIDOS = Object.freeze(['pasarela-ficticia.cl', 'pago-externo.cl', 'banco-ejemplo.cl']);
 
   function pareceDatoSensible(texto) {
     return PATRON_TARJETA.test(texto) || PATRON_RUT.test(texto);

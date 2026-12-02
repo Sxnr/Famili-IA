@@ -5,7 +5,7 @@
  * responde desde la caché y, si falta algo, lo pide a la red.
  * Al cambiar los archivos, sube VERSION para renovar la caché.
  */
-const VERSION = 'paso-a-paso-v2';
+const VERSION = 'paso-a-paso-v4';
 const ARCHIVOS = [
   './',
   'index.html',
