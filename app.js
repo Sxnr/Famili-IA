@@ -2,100 +2,105 @@
 /*
  * app.js — El asistente "Paso a Paso" (app móvil PWA, con un teléfono simulado).
  *
- * MVP: una sola tienda (TiendaFácil). La arquitectura sigue siendo escalable:
- * guion genérico (guion.js) + un mapeador por tienda (tiendas.js; ejemplo de
- * una segunda tienda en futuro/mercadosur.js).
+ * PRINCIPIO CENTRAL: un toque en AYUDA = UNA captura = UNA ayuda. Nada es automático.
+ * La persona mayor decide cuándo pedir ayuda: sin tocar AYUDA el asistente nunca
+ * aparece ni habla (no avanza solo, no detecta estafas solo, no se reactiva solo).
  *
- * Máquina de estados del asistente (estado.modo):
- *   inactivo ──Pedir ayuda──▶ preguntando ──elige "Zapatillas"──▶ guiando
- *   guiando ──llega a compra exitosa──▶ terminado
- * Banderas que pausan la guía sin perder el paso:
- *   estado.pausado      → pasarela de pago / banco (no mira)
- *   estado.escudoActivo → apareció un mensaje falso (modo escudo)
- *   estado.oculto       → la persona tocó "Ocultar"
- *   estado.errorActivo  → 'vista' | 'caida' | 'senal' (errores con voz calmada, sin códigos)
- *
- * Captura (arquitectura real): al tocar AYUDA la app toma una captura interna de la
- * pantalla, oculta los datos sensibles, se la pasa a la IA, recibe la instrucción y
- * BORRA la captura de inmediato. Nada se guarda. Nunca captura en la pasarela/banco.
- * En el prototipo: capturarPantalla() arma la estructura visible (sin imagen) y
- * borrarCaptura() la elimina; el panel de métricas cuenta tomadas/borradas/guardadas.
- *
- * Regla de oro: el asistente NUNCA toca ni compra por la persona. Solo indica.
+ * Flujo de cada toque:
+ *  1. Si hace falta, pregunta "¿Qué necesitas?" (primera vez o sin objetivo).
+ *  2. capturarPantalla(): captura interna (DOM → SVG → canvas → JPEG 720px, datos sensibles como ••••).
+ *  3. La envía al servidor intermedio propio (config.js) con la lista de elementos tocables.
+ *  4. Recibe JSON {paso, texto, elementoId, confianza, tipoMensaje}.
+ *  5. BORRA la captura al instante. Nunca se guarda.
+ *  6. Muestra UNA instrucción junto al elemento y la lee en voz alta.
+ * Respaldo local: si la IA no responde en 6 s, no hay internet o no hay servidor,
+ * el guion genérico + el mapeador de la tienda dan la instrucción del paso actual.
+ * En la pasarela de pago / banco nunca se captura ni se llama a la IA.
  */
 (function () {
   const { GUION, completarTexto } = window.PasoGuion;
-  const { ocultarCamposSensibles, esDominioProtegido, obtenerDominio } = window.PasoPrivacidad;
+  const { ocultarCamposSensibles, esDominioProtegido, obtenerDominio, esCampoDelDomSensible } = window.PasoPrivacidad;
   const Tiendas = window.PasoTiendas;
+  const Captura = window.PasoCaptura;
+  const IA = window.PasoIA;
 
   const UMBRAL_CONFIANZA = 0.7;
-  const MAX_ERRORES = 3;
   const DEMORA_MICROFONO_MS = 1500;
   const DURACION_BURBUJA_BREVE_MS = 6000;
-  const DURACION_MIRANDO_MS = 1000;       // indicador "Mirando…" al tocar AYUDA
-  const DEMORA_SENAL_SIMULADA_MS = 3000;  // en la demo, la señal "vuelve" sola
+  const DURACION_MINIMA_MIRANDO_MS = 1000;
   const DESPLAZAMIENTO_MOVER_POR_MI = 160;
-  const VIBRACION_ERROR = 120;
+  const VIGENCIA_CAPTURA_COMPARTIDA_MS = 2 * 60 * 1000;
+  const VIBRACION_ERROR = 80;
   const VIBRACION_ESCUDO = [150, 100, 150];
   const ESCALAS_TEXTO = { '1': '125%', '1.2': '150%', '1.4': '175%' }; // 20px, 24px, 28px
   const SELECTOR_ENFOCABLE = 'input:not([type="hidden"]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const SELECTOR_INTERACTIVO = 'button, a, input, select, textarea, [data-accion], [data-abrir-app]';
-  const COLA = 16;          // largo de la colita del globo (px)
-  const MARGEN = 8;         // separación mínima con bordes y con el contenido
+  const COLA = 16;
+  const MARGEN = 8;
+  const PRODUCTO_POR_DEFECTO = 'lo que buscas';
 
   const MENSAJES = Object.freeze({
     bienvenida: 'Hola, soy Paso a Paso. Cuando no sepas qué hacer en una tienda, toca el botón azul que dice Pedir ayuda y yo te digo dónde tocar, de a un paso.',
     bienvenidaGlobo: 'Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda.',
+    queNecesitas: '¿Qué necesitas?',
+    queComprar: '¿Qué quieres comprar?',
+    siguiente: 'Si necesitas más ayuda, toca AYUDA.',
     oculto: 'Si me necesitas, toca AYUDA.',
-    errorVista: 'No alcanzo a ver bien esa parte. Mueve la pantalla un poquito hacia arriba y la miramos de nuevo.',
-    errorCaida: 'La página de la tienda se quedó pegada, pero quédate tranquila: tu dinero está a salvo. Toquemos la flechita redonda para recargar.',
-    errorSenal: 'Se me fue la señal un segundo. No te preocupes, dame un momento y lo intentamos otra vez.',
-    pregunta: '¿Qué quieres comprar?',
-    error: 'Esa no era. No pasa nada, volvamos un paso atrás.',
-    familiar: 'No estoy seguro de cómo ayudarte. ¿Quieres llamar a un familiar?',
+    errorToque: 'Esa no era. Toca AYUDA y lo vemos de nuevo.',
+    noSeguro: 'No estoy seguro. ¿Quieres llamar a un familiar?',
     llamando: 'Llamando a tu familiar... (llamada simulada)',
     pausa: 'Aquí no miro. Recuerda: nunca compartas tu clave con nadie.',
     exito: '¡Lo lograste! Hiciste la compra por tu cuenta.',
+    seguro: 'Sí, puedes seguir. Esta página es de la tienda y no te pide nada raro.',
     escudo: 'Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.',
-    bloqueo: 'Lo bloqueé. Ese mensaje es falso: quería que mandaras tu dinero fuera de la tienda. Así se hacen las estafas.'
+    bloqueo: 'Lo bloqueé. Ese mensaje es falso: quería que mandaras tu dinero fuera de la tienda. Así se hacen las estafas.',
+    errorVista: 'No alcanzo a ver bien esa parte. Mueve la pantalla un poquito hacia arriba y la miramos de nuevo.',
+    errorCaida: 'La página de la tienda se quedó pegada, pero quédate tranquila: tu dinero está a salvo. Toquemos la flechita redonda para recargar.',
+    errorSenal: 'Se me fue la señal un segundo. No te preocupes, dame un momento y lo intentamos otra vez.',
+    compartidaFinal: 'Ahora vuelve a tu tienda y toca donde te marqué.',
+    compartidaSinIA: 'No pude mirar la captura ahora. Inténtalo de nuevo en un rato.'
   });
 
   const $ = (selector) => document.querySelector(selector);
-  /** Partes de la burbuja: se buscan cada vez porque la burbuja se vuelve a dibujar en cada paso. */
+  /** Partes de la burbuja: se buscan cada vez porque la burbuja se vuelve a dibujar en cada ayuda. */
   const parte = (id) => document.getElementById(id);
 
   const ui = {
     incorporacion: $('#incorporacion'), incChat: $('#inc-chat'), incListo: $('#inc-listo'),
     contenido: $('#contenido'), pantallaApp: $('#pantalla-app'), barraNav: $('#barra-navegacion'),
     pagina: $('#pagina'), url: $('#url'),
-    btnAyuda: $('#btn-ayuda'), btnAyudaTexto: $('#btn-ayuda-texto'), mirando: $('#mirando'),
+    btnAyuda: $('#btn-ayuda'), btnAyudaTexto: $('#btn-ayuda-texto'), mirando: $('#mirando'), franja: $('#franja'),
+    metricasResumen: $('#metricas-resumen'), detalle: $('#detalle-tecnico'), btnDetalle: $('#btn-detalle'),
     tarjeta: $('#tarjeta'), plantillaGlobo: $('#plantilla-globo'), plantillaEscudo: $('#plantilla-escudo'),
     spotlight: $('#spotlight'), metricas: $('#metricas'), ajustes: $('#ajustes'),
-    metricasLista: $('#metricas-lista'), vistaIa: $('#vista-ia')
+    metricasLista: $('#metricas-lista'), vistaIa: $('#vista-ia'),
+    compartido: $('#compartido'), compartidoImagen: $('#compartido-imagen'), compartidoMarca: $('#compartido-marca'),
+    compartidoTexto: $('#compartido-texto'), compartidoOpciones: $('#compartido-opciones')
   };
 
   // Estado del asistente (un solo objeto, se cambia solo con las funciones de abajo)
   const estado = {
-    tienda: null, modo: 'inactivo', indicePaso: 0,
-    producto: 'zapatillas', pausado: false, escudoActivo: false, oculto: false,
-    selectorActual: null, selectorPermitido: null, ultimaEstructura: null, respuestaPersona: '',
-    vozActiva: true, vibracionActiva: true, ultimoHablado: '', temporizadorMicrofono: null,
-    errorActivo: null, mirando: false,
-    // Botón de ayuda: lado ('derecha' | 'izquierda') y altura elegida al arrastrarlo (null = abajo)
+    tienda: null,
+    modo: 'inactivo',          // 'inactivo' | 'preguntando' | 'mostrando'
+    objetivo: null,            // lo que la persona quiere comprar (se recuerda entre toques)
+    peticion: 'comprar',       // 'comprar' | 'no_se' | 'seguridad'
+    instruccion: null,         // { elemento, permitido, paso } mientras una instrucción está a la vista
+    escudoActivo: false, errorActivo: null, mirando: false, respuestaPersona: '',
+    vozActiva: true, vibracionActiva: true, ultimoHablado: '', ultimaExplicacion: '',
+    temporizadorMicrofono: null, ultimaFuente: '', ultimosElementos: [],
     ladoBoton: 'derecha', altoBoton: null
   };
-  // Capturas simuladas: se cuentan las tomadas y las borradas. "guardadas" siempre queda vacío.
+  let metricas = crearMetricas();
   let capturas = { tomadas: 0, borradas: 0 };
-  const capturasGuardadas = Object.freeze([]);
-  let metricas = crearMetricas('');
+  const capturasGuardadas = Object.freeze([]); // siempre vacío: nada se guarda
 
   /* ================= Métricas ================= */
 
-  function crearMetricas(nombreTienda) {
+  function crearMetricas() {
     return {
-      tienda: nombreTienda, inicio: null, fin: null, erroresPorPaso: {},
-      repetir: 0, noEntiendo: 0, cayoEnFalso: false, escudoMostrado: false,
-      camposOcultos: 0, llamadasFamiliar: 0
+      tienda: '', pedidosAyuda: 0, comprasTerminadas: 0, alertasEstafa: 0,
+      erroresPorPaso: {}, repetir: 0, noEntiendo: 0, llamadasFamiliar: 0, camposOcultos: 0,
+      respuestasIA: 0, respuestasRespaldo: 0
     };
   }
 
@@ -106,7 +111,6 @@
   function sumarError(pasoId) {
     const anteriores = metricas.erroresPorPaso[pasoId] || 0;
     metricas = { ...metricas, erroresPorPaso: { ...metricas.erroresPorPaso, [pasoId]: anteriores + 1 } };
-    return anteriores + 1;
   }
 
   /* ================= Voz y vibración ================= */
@@ -123,17 +127,14 @@
   }
 
   /**
-   * Lee en voz alta. La primera vez se llama dentro de un toque ("Empezar"),
-   * como exige la política de autoplay de Chrome Android. Si Chrome aún no
-   * cargó la lista de voces, se habla igual con lang es-CL (Chrome elige la
-   * voz del sistema). Sin voces en el equipo, el asistente sigue solo con texto.
+   * Lee en voz alta. Siempre se llama dentro de un toque de la persona (AYUDA,
+   * una opción o "Está bien"), como exige la política de autoplay de Chrome Android.
    */
   function hablar(texto) {
     estado.ultimoHablado = texto;
     if (!estado.vozActiva || !('speechSynthesis' in window)) return;
     try {
       const sintesis = window.speechSynthesis;
-      // En Android, cancel() justo antes de speak() a veces descarta la frase
       if (sintesis.speaking || sintesis.pending) sintesis.cancel();
       const frase = new SpeechSynthesisUtterance(texto);
       const voz = elegirVoz();
@@ -150,17 +151,21 @@
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
 
-  /** Vibración breve. Si el equipo no vibra (o está desactivada), no pasa nada. */
+  /** Vibración suave. Si el equipo no vibra (o está desactivada), no pasa nada. */
   function vibrar(patron) {
     if (!estado.vibracionActiva || typeof navigator.vibrate !== 'function') return;
     try { navigator.vibrate(patron); } catch (error) { /* sin vibración */ }
   }
 
-  /* ================= Lectura de la pantalla (simulación de la IA) ================= */
+  /* ================= Lectura de la pantalla ================= */
 
   function nombreDeCampo(campo) {
     const etiqueta = campo.id && ui.pagina.querySelector(`label[for="${campo.id}"]`);
     return etiqueta ? etiqueta.textContent.trim() : (campo.getAttribute('aria-label') || '');
+  }
+
+  function esSensible(campo) {
+    return esCampoDelDomSensible(campo, nombreDeCampo(campo));
   }
 
   function textoLimpio(elemento) {
@@ -177,79 +182,90 @@
     return { tipo: 'titulo', texto: textoLimpio(el) };
   }
 
-  /** Lee la estructura de la pantalla (como lo haría el Servicio de Accesibilidad). */
-  function leerEstructuraPagina() {
+  /** Estructura de la pantalla, ya sin datos sensibles (la usa el respaldo local). */
+  function leerEstructuraSegura() {
     const url = estado.tienda.url();
-    const elementos = Array.from(ui.pagina.querySelectorAll('h1, h2, button, input, [role="dialog"]'))
-      .map(describirElemento);
-    return { url, dominio: obtenerDominio(url), elementos };
-  }
-
-  /**
-   * Captura simulada de la pantalla: solo la estructura visible (sin imagen),
-   * con los datos sensibles ya ocultos. En la app real sería una captura
-   * interna que vive solo en memoria mientras la IA responde.
-   */
-  function capturarPantalla() {
-    capturas = { ...capturas, tomadas: capturas.tomadas + 1 };
-    return { momento: Date.now(), estructura: ocultarCamposSensibles(leerEstructuraPagina()) };
-  }
-
-  /** Borra la captura de inmediato: no queda copia en ningún lado. */
-  function borrarCaptura(captura) {
-    captura.estructura = null;
-    capturas = { ...capturas, borradas: capturas.borradas + 1 };
-  }
-
-  /** Captura → oculta datos → "envía" a la IA → borra la captura. */
-  function analizarPagina() {
-    const captura = capturarPantalla();
-    const estructura = captura.estructura;
-    borrarCaptura(captura);
-    estado.ultimaEstructura = estructura; // solo lo que la IA ya recibió, sin datos sensibles
+    const elementos = Array.from(ui.pagina.querySelectorAll('h1, h2, button, input, [role="dialog"]')).map(describirElemento);
+    const estructura = ocultarCamposSensibles({ url, dominio: obtenerDominio(url), elementos });
     metricas = { ...metricas, camposOcultos: Math.max(metricas.camposOcultos, estructura.camposOcultos) };
     return estructura;
   }
 
+  /** Modo escudo: busca ventanas que piden transferir fuera de la tienda. */
+  function detectarEstafa(estructura) {
+    const sospechoso = estructura.elementos.find((e) =>
+      e.tipo === 'dialogo' && /transfer/i.test(e.texto) && /(cuenta|descuento|oferta)/i.test(e.texto));
+    return sospechoso ? sospechoso.selector : null;
+  }
+
+  /* ================= Respaldo local: guion genérico + mapeador ================= */
+
+  /** El paso del guion en que está la pantalla actual (URL simulada + elementos visibles). */
+  function pasoSegunPantalla(app) {
+    const indice = (id) => GUION.findIndex((p) => p.id === id);
+    if (!app.esTienda) return indice('abrirTienda');
+    const e = app.estado();
+    const buscador = ui.pagina.querySelector('#tf-buscar');
+    const conResultados = Boolean(ui.pagina.querySelector('#tf-resultados'));
+    const mapa = {
+      inicio: buscador && buscador.value.trim() ? indice('escribir') : indice('buscar'),
+      resultados: conResultados ? indice('elegirProducto') : indice('buscar'),
+      ficha: e.talla ? indice('agregar') : indice('elegirTalla'),
+      carrito: e.carrito.length ? indice('pagar') : indice('buscar'),
+      pago: e.pagado ? indice('confirmar') : indice('pagarBanco')
+    };
+    if (e.pantalla === 'ficha' && e.carrito.length && e.mensaje) return indice('irCarrito');
+    return mapa[e.pantalla] !== undefined ? mapa[e.pantalla] : indice('buscar');
+  }
+
   /**
-   * interpretarPantalla(estructuraPagina, pasoGenerico)
-   *
-   * HOY (prototipo): usa el mapeador de la app (tiendas.js) para ubicar el
-   * elemento del paso. Devuelve el mismo formato que devolvería la IA.
-   *
-   * VERSIÓN REAL (app Android):
-   *  1. Un Servicio de Accesibilidad (AccessibilityService) lee el árbol de
-   *     accesibilidad de la app de tienda que está en pantalla (nodos con rol,
-   *     texto, etiqueta y posición). Nunca usa capturas de pantalla.
-   *  2. Solo se activa en las apps de una LISTA PERMITIDA de tiendas; en
-   *     correo, bancos y pasarelas de pago no lee nada.
-   *  3. ocultarCamposSensibles() borra claves, tarjetas, RUT y CVV en el
-   *     teléfono, antes de enviar nada.
-   *  4. El árbol limpio y el paso genérico van a un modelo de IA, que responde JSON:
-   *       { "paso": "agregar", "texto": "Toca el botón morado...", "selector": "nodo-42", "confianza": 0.92 }
-   *  5. La burbuja y el resaltado se dibujan encima de la tienda con el
-   *     permiso de superposición (SYSTEM_ALERT_WINDOW / TYPE_ACCESSIBILITY_OVERLAY).
-   *  Si confianza < 0.7, el asistente no adivina: ofrece llamar a un familiar.
-   *  La IA nunca inventa el camino: solo UBICA el paso que dice el guion.
+   * interpretarPantalla(estructuraPagina, pasoGenerico) — el respaldo local de la IA.
+   * Usa el mapeador de la tienda para ubicar el elemento del paso. La IA real
+   * (servidor intermedio) devuelve el mismo formato a partir de la captura.
+   * La IA nunca inventa el camino: solo UBICA el paso que dice el guion.
    */
   function interpretarPantalla(estructuraPagina, pasoGenerico) {
     const mapeador = Tiendas.MAPEADORES[estructuraPagina.dominio];
     const ubicacion = mapeador ? mapeador(pasoGenerico.id) : null;
-    const existe = Boolean(ubicacion && ui.pagina.querySelector(ubicacion.selector));
+    const elemento = ubicacion ? ui.pagina.querySelector(ubicacion.selector) : null;
     return {
       paso: pasoGenerico.id,
-      texto: completarTexto(ubicacion ? ubicacion.texto : pasoGenerico.texto, estado.producto),
-      selector: existe ? ubicacion.selector : null,
-      permitido: ubicacion && ubicacion.permitir ? ubicacion.permitir : null,
-      confianza: existe ? 0.95 : 0.3
+      texto: completarTexto(ubicacion ? ubicacion.texto : pasoGenerico.texto, estado.objetivo || PRODUCTO_POR_DEFECTO),
+      elemento,
+      permitido: ubicacion && ubicacion.permitir ? ui.pagina.querySelector(ubicacion.permitir) : null,
+      confianza: elemento ? 0.95 : 0.3,
+      tipoMensaje: 'instruccion'
     };
   }
 
-  /** Modo escudo: busca ventanas que piden transferir fuera de la tienda. */
-  function detectarEstafa(estructuraPagina) {
-    const sospechoso = estructuraPagina.elementos.find((e) =>
-      e.tipo === 'dialogo' && /transfer/i.test(e.texto) && /(cuenta|descuento|oferta)/i.test(e.texto));
-    return sospechoso ? sospechoso.selector : null;
+  /** Lo que respondería la IA, calculado en el teléfono (sin red). */
+  function respuestaLocal(peticion) {
+    const app = estado.tienda;
+    const estructura = leerEstructuraSegura();
+    const estafa = detectarEstafa(estructura);
+    if (estafa) return { tipoMensaje: 'alerta_estafa', texto: MENSAJES.escudo, elemento: ui.pagina.querySelector(estafa), confianza: 0.95 };
+    if (peticion === 'seguridad') return { tipoMensaje: 'respuesta_seguridad', texto: MENSAJES.seguro, elemento: null, confianza: 0.9 };
+    if (app.esTienda && app.estado().caida) {
+      return { tipoMensaje: 'instruccion', paso: 'recargar', texto: MENSAJES.errorCaida, elemento: ui.pagina.querySelector('#tf-recargar'), confianza: 0.95 };
+    }
+    if (app.esTienda && app.estado().pantalla === 'exito') {
+      return { tipoMensaje: 'instruccion', paso: 'exito', texto: MENSAJES.exito, elemento: ui.pagina.querySelector('h1'), confianza: 1, final: true };
+    }
+    return interpretarPantalla(estructura, GUION[pasoSegunPantalla(app)]);
+  }
+
+  /** Convierte la respuesta de la IA a la forma interna (elemento real de la pantalla). */
+  function respuestaDeIA(datos, mapa) {
+    const elemento = datos.elementoId ? mapa.get(datos.elementoId) : null;
+    const pasoGenerico = GUION.find((p) => p.id === datos.paso);
+    let permitido = null;
+    if (pasoGenerico) {
+      const mapeador = Tiendas.MAPEADORES[obtenerDominio(estado.tienda.url())];
+      const ubicacion = mapeador ? mapeador(pasoGenerico.id) : null;
+      permitido = ubicacion && ubicacion.permitir ? ui.pagina.querySelector(ubicacion.permitir) : null;
+    }
+    const confianza = datos.tipoMensaje === 'instruccion' && !elemento ? Math.min(datos.confianza, 0.3) : datos.confianza;
+    return { ...datos, elemento, permitido, confianza };
   }
 
   /* ================= Ubicación de la burbuja (nunca tapa la tienda) ================= */
@@ -265,13 +281,10 @@
   function resolverAncla(ancla) {
     if (!ancla) return null;
     if (typeof ancla === 'string') return ui.pagina.querySelector(ancla) || document.querySelector(ancla);
-    return ancla;
+    return ancla.isConnected ? ancla : null;
   }
 
-  /**
-   * Rectángulos de todo lo visible en la app: botones, campos, imágenes y cada
-   * línea de texto. La burbuja no puede cruzarse con ninguno.
-   */
+  /** Rectángulos de todo lo visible en la app (botones, campos, imágenes y cada línea de texto). */
   function obstaculosVisibles() {
     const zona = ui.pagina.getBoundingClientRect();
     const rects = [];
@@ -300,7 +313,7 @@
     return dentro && !obstaculos.some((o) => seCruzan(candidato, o));
   }
 
-  /** Zona reservada fija sobre "PEDIR AYUDA": la app se achica para que nunca tape contenido. */
+  /** Zona reservada fija sobre AYUDA: la app se achica para que la burbuja nunca tape contenido. */
   function activarReserva(alto) {
     ui.contenido.style.setProperty('--reserva', `${Math.ceil(alto + COLA + MARGEN)}px`);
     ui.contenido.classList.add('con-reserva');
@@ -316,7 +329,12 @@
     if (!ui.pagina.contains(elemento)) return;
     const zona = ui.pagina.getBoundingClientRect();
     const r = elemento.getBoundingClientRect();
-    if (alinearArriba || r.top < zona.top) ui.pagina.scrollTop += r.top - (zona.top + MARGEN);
+    // Si el título de la página está antes del objetivo y caben los dos, se deja ver también el título
+    const titulo = ui.pagina.querySelector('h1');
+    const t = titulo && titulo !== elemento ? titulo.getBoundingClientRect() : null;
+    const conTitulo = t && t.top < r.top && r.bottom - t.top <= zona.height - MARGEN * 2;
+    const referencia = conTitulo ? t : r;
+    if (alinearArriba || referencia.top < zona.top) ui.pagina.scrollTop += referencia.top - (zona.top + MARGEN);
     else if (r.bottom > zona.bottom) ui.pagina.scrollTop += r.bottom - zona.bottom + MARGEN;
   }
 
@@ -333,8 +351,8 @@
    * Algoritmo de ubicación:
    *  1. Debajo del objetivo, luego encima, sin cruzarse con texto ni botones.
    *  2. Lo mismo después de subir el objetivo al borde superior.
-   *  3. Si ambas chocan: zona reservada fija sobre PEDIR AYUDA (la app se achica
-   *     para que esa zona nunca tape contenido), con la colita hacia el objetivo.
+   *  3. Si ambas chocan: zona reservada fija sobre AYUDA (la app se achica para que
+   *     esa zona nunca tape contenido), con la colita hacia el objetivo.
    */
   function colocarBurbuja() {
     const conversacion = ui.tarjeta;
@@ -352,8 +370,8 @@
     };
 
     // Si ya estaba en la zona reservada para este mismo objetivo, no se vuelve a desplazar la página
-    const yaReservada = conversacion.dataset.reservaPara && conversacion.dataset.reservaPara === String(ancla);
-    delete conversacion.dataset.reservaPara;
+    const yaReservada = conversacion.reservaPara === elemento && Boolean(elemento);
+    conversacion.reservaPara = null;
     if (enPagina && modo !== 'pie') {
       for (const alinearArriba of yaReservada ? [false] : [false, true]) {
         mostrarObjetivo(elemento, alinearArriba);
@@ -370,25 +388,29 @@
 
     // Zona reservada sobre el botón AYUDA
     activarReserva(alto);
-    if (typeof ancla === 'string') conversacion.dataset.reservaPara = ancla;
-    if (enPagina) mostrarObjetivo(elemento, false);
+    conversacion.reservaPara = elemento;
+    if (enPagina && modo === 'pie') ui.pagina.scrollTop = 0; // p. ej. compra exitosa: pedido y pie a la vista
+    else if (enPagina) mostrarObjetivo(elemento, true); // objetivo (y título, si cabe) arriba de la zona
     const zona = ui.pagina.getBoundingClientRect();
     const top = zona.bottom + COLA;
     const r = elemento ? elemento.getBoundingClientRect() : ui.btnAyuda.getBoundingClientRect();
-    const objetivoAbajo = !elemento || r.top >= zona.bottom; // p. ej. la propia burbuja PEDIR AYUDA
+    const objetivoAbajo = !elemento || r.top >= zona.bottom; // p. ej. el propio botón AYUDA
     const { left, colaX } = horizontal(r.left + r.width / 2);
     fijarPosicion(conversacion, objetivoAbajo ? top - COLA : top, left, colaX, objetivoAbajo ? 'arriba' : 'abajo');
   }
 
-  /* ================= Spotlight suave ================= */
+  /* ================= Resaltado suave ================= */
 
-  function resaltar(selector, opciones) {
+  function selectorDe(elemento) {
+    return elemento && elemento.id ? `#${elemento.id}` : '';
+  }
+
+  function resaltar(elemento, opciones) {
     const { variante = 'guia', enfocar = true } = opciones || {};
-    const elemento = selector && ui.pagina.querySelector(selector);
-    if (!elemento) return ocultarResaltado();
+    if (!elemento || !ui.pagina.contains(elemento)) return ocultarResaltado();
     objetivoResaltado = elemento;
     ui.spotlight.hidden = false;
-    ui.spotlight.dataset.objetivo = selector;
+    ui.spotlight.dataset.objetivo = selectorDe(elemento);
     ui.spotlight.classList.toggle('spotlight-alerta', variante === 'alerta');
     posicionarResaltado();
     if (enfocar) enfocarDentro(elemento);
@@ -408,6 +430,7 @@
   /** El resaltado vive dentro de la pantalla del teléfono: coordenadas relativas a ella. */
   function posicionarResaltado() {
     if (!objetivoResaltado || ui.spotlight.hidden) return;
+    if (!objetivoResaltado.isConnected) return ocultarResaltado();
     const margen = 5;
     const r = objetivoResaltado.getBoundingClientRect();
     const c = ui.contenido.getBoundingClientRect();
@@ -422,36 +445,25 @@
     window.requestAnimationFrame(seguirResaltado);
   }
 
-  /** Tras redibujar la app, el elemento es nuevo: hay que volver a ubicarlo. */
-  function reubicarResaltado() {
-    if (!ui.spotlight.hidden && ui.spotlight.dataset.objetivo) {
-      const selector = ui.spotlight.dataset.objetivo;
-      const variante = ui.spotlight.classList.contains('spotlight-alerta') ? 'alerta' : 'guia';
-      resaltar(selector, { variante, enfocar: false });
-    }
-    colocarBurbuja();
-  }
-
-  /* ================= Burbuja flotante PEDIR AYUDA ================= */
+  /* ================= Botón AYUDA ================= */
 
   /**
-   * PEDIR AYUDA aparece SOLO dentro de la tienda (EN PAUSA en la pasarela de
-   * pago). En la pantalla de inicio Paso a Paso es un ícono de app. Vive en su
-   * propia franja inferior, así que nunca tapa botones ni texto.
+   * AYUDA aparece SOLO dentro de la tienda (EN PAUSA en la pasarela de pago).
+   * En la pantalla de inicio Paso a Paso es un ícono de app. Vive en su propia
+   * franja inferior, así que nunca tapa botones ni texto.
    */
-  function actualizarBurbuja() {
+  function actualizarBoton() {
     const app = estado.tienda;
     const enTienda = Boolean(app && app.esTienda && !ui.pantallaApp.hidden);
+    const enPausa = Boolean(enTienda && esDominioProtegido(app.url()));
     ui.contenido.classList.toggle('con-franja-ayuda', enTienda);
     ui.btnAyuda.hidden = !enTienda || estado.escudoActivo;
-    ui.btnAyuda.classList.toggle('btn-ayuda-pausa', Boolean(estado.pausado));
-    ui.btnAyudaTexto.textContent = estado.pausado ? 'EN PAUSA' : 'AYUDA';
-    ui.btnAyuda.setAttribute('aria-label', estado.pausado ? 'Paso a Paso en pausa' : 'AYUDA');
-    ui.contenido.classList.toggle('guiando', estado.modo === 'guiando');
+    ui.btnAyuda.classList.toggle('btn-ayuda-pausa', enPausa);
+    ui.btnAyudaTexto.textContent = enPausa ? 'EN PAUSA' : 'AYUDA';
+    ui.btnAyuda.setAttribute('aria-label', enPausa ? 'Paso a Paso en pausa' : 'AYUDA');
+    ui.contenido.classList.toggle('mostrando', estado.modo === 'mostrando');
     if (enTienda) evitarQueElBotonTape();
   }
-
-  /* ---------- Posición del botón de ayuda ---------- */
 
   function aplicarPosicionBoton() {
     const boton = ui.btnAyuda;
@@ -475,10 +487,7 @@
     });
   }
 
-  /**
-   * Alternativa sin arrastre (WCAG 2.5.7): si el botón tapa algo, se aparta solo
-   * al otro lado; si igual tapa, vuelve a su franja de abajo (que nunca tapa nada).
-   */
+  /** Alternativa sin arrastre (WCAG 2.5.7): si el botón tapa algo, se aparta solo al otro lado o a su franja. */
   function evitarQueElBotonTape() {
     if (ui.btnAyuda.hidden || !botonTapaAlgo()) return;
     estado.ladoBoton = estado.ladoBoton === 'derecha' ? 'izquierda' : 'derecha';
@@ -504,11 +513,7 @@
     evitarQueElBotonTape();
   }
 
-  /*
-   * Arrastre OPCIONAL con efecto imán: si la persona lo arrastra, al soltarlo se
-   * pega suavemente al borde izquierdo o derecho más cercano. Nunca es necesario:
-   * en Ajustes se elige el lado con un toque.
-   */
+  /* Arrastre OPCIONAL con efecto imán: al soltarlo se pega al borde más cercano. */
   let arrastre = null;
   let ignorarProximoClic = false;
 
@@ -546,33 +551,28 @@
     const b = ui.btnAyuda.getBoundingClientRect();
     const zona = ui.pagina.getBoundingClientRect();
     estado.ladoBoton = evento.clientX < c.left + c.width / 2 ? 'izquierda' : 'derecha';
-    const top = Math.min(Math.max(b.top - c.top, zona.top - c.top), c.height - b.height - 8);
-    estado.altoBoton = Math.round(top);
+    estado.altoBoton = Math.round(Math.min(Math.max(b.top - c.top, zona.top - c.top), c.height - b.height - 8));
     aplicarPosicionBoton();
     evitarQueElBotonTape();
     colocarBurbuja();
   }
 
-  /** Indicador breve "Mirando…" junto al botón (o al ícono del inicio) mientras se analiza la captura. */
-  function mostrarMirando(ancla, luego) {
-    const elemento = resolverAncla(ancla) || ui.btnAyuda;
+  /** Dónde "vive" el asistente en la pantalla actual: el botón AYUDA o el ícono del inicio. */
+  function anclaDelAsistente() {
+    return estado.tienda && estado.tienda.esInicio ? '#app-pasoapaso' : ui.btnAyuda;
+  }
+
+  /** Indicador "Mirando…" junto al botón mientras se toma y analiza la captura. */
+  function mostrarMirando(visible) {
+    estado.mirando = visible;
+    ui.mirando.hidden = !visible;
+    if (!visible) return;
+    const elemento = resolverAncla(anclaDelAsistente()) || ui.btnAyuda;
     const r = elemento.getBoundingClientRect();
     const c = ui.contenido.getBoundingClientRect();
-    estado.mirando = true;
-    ui.mirando.hidden = false;
     const ancho = ui.mirando.offsetWidth;
     ui.mirando.style.top = `${Math.max(4, r.top - c.top - ui.mirando.offsetHeight - 6)}px`;
     ui.mirando.style.left = `${Math.min(Math.max(4, r.left - c.left + r.width / 2 - ancho / 2), c.width - ancho - 4)}px`;
-    window.setTimeout(() => {
-      estado.mirando = false;
-      ui.mirando.hidden = true;
-      luego();
-    }, DURACION_MIRANDO_MS);
-  }
-
-  /** Dónde "vive" el asistente en la pantalla actual: la burbuja flotante o el ícono de inicio. */
-  function anclaDelAsistente() {
-    return estado.tienda && estado.tienda.esInicio ? '#app-pasoapaso' : ui.btnAyuda;
   }
 
   /* ================= La burbuja del asistente (una sola a la vez) ================= */
@@ -581,8 +581,7 @@
   function dibujarDesdePlantilla(plantilla) {
     window.clearTimeout(temporizadorBreve);
     // El escudo es un alertdialog: no debe quedar dentro de una región "status"
-    const esEscudo = plantilla === ui.plantillaEscudo;
-    if (esEscudo) {
+    if (plantilla === ui.plantillaEscudo) {
       ui.tarjeta.removeAttribute('role');
       ui.tarjeta.removeAttribute('aria-live');
     } else {
@@ -604,16 +603,14 @@
     }));
   }
 
-  function dibujarOpciones(opciones) {
-    parte('tarjeta-opciones').replaceChildren(...opciones.map(({ etiqueta, alTocar, nombreAccesible }) => {
-      const boton = document.createElement('button');
-      boton.type = 'button';
-      boton.className = 'btn-opcion';
-      boton.textContent = etiqueta;
-      if (nombreAccesible) boton.setAttribute('aria-label', nombreAccesible);
-      boton.addEventListener('click', alTocar);
-      return boton;
-    }));
+  function crearBotonOpcion({ etiqueta, alTocar, nombreAccesible }) {
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'btn-opcion';
+    boton.textContent = etiqueta;
+    if (nombreAccesible) boton.setAttribute('aria-label', nombreAccesible);
+    boton.addEventListener('click', alTocar);
+    return boton;
   }
 
   function mostrarTexto(id, texto) {
@@ -623,32 +620,32 @@
   }
 
   /**
-   * Muestra la burbuja del asistente junto a su ancla.
+   * Muestra la burbuja del asistente junto a su ancla (elemento o selector).
    * alerta: naranjo con ⚠ y "Cuidado". persona: respuesta de la persona (globo claro).
    * breve: se cierra sola después de unos segundos.
    */
   function mostrarTarjeta({
-    texto, aviso = '', progreso = '', conAcciones = true, opciones = [], alerta = false,
-    ancla = null, modo = 'junto', persona = '', privacidad = '', breve = false
+    texto, aviso = '', pasoIndice = -1, conAcciones = true, opciones = [], alerta = false,
+    ancla = null, modo = 'junto', persona = '', privacidad = '', breve = false, conCambiar = false
   }) {
     dibujarDesdePlantilla(ui.plantillaGlobo);
     parte('globo').classList.toggle('globo-alerta', alerta);
     parte('globo-alerta-titulo').hidden = !alerta;
     mostrarTexto('tarjeta-aviso', aviso);
     parte('tarjeta-texto').textContent = texto;
-    parte('progreso-fila').hidden = !progreso;
-    parte('tarjeta-progreso').textContent = progreso;
-    if (progreso && estado.modo === 'guiando') dibujarPuntos(estado.indicePaso, GUION.length);
+    const conProgreso = pasoIndice >= 0;
+    parte('progreso-fila').hidden = !conProgreso;
+    parte('tarjeta-progreso').textContent = conProgreso ? `Paso ${pasoIndice + 1} de ${GUION.length}` : '';
+    if (conProgreso) dibujarPuntos(pasoIndice, GUION.length);
     mostrarTexto('tarjeta-privacidad', privacidad);
     mostrarTexto('globo-persona', persona);
     parte('tarjeta-acciones').hidden = !conAcciones;
-    dibujarOpciones(opciones);
-    actualizarBurbuja();
+    parte('btn-cambiar').hidden = !conCambiar;
+    parte('tarjeta-opciones').replaceChildren(...opciones.map(crearBotonOpcion));
+    actualizarBoton();
     anclaActual = { ancla, modo };
     colocarBurbuja();
-    if (breve) {
-      temporizadorBreve = window.setTimeout(() => ocultarTarjeta(), DURACION_BURBUJA_BREVE_MS);
-    }
+    if (breve) temporizadorBreve = window.setTimeout(ocultarTarjeta, DURACION_BURBUJA_BREVE_MS);
   }
 
   function ocultarTarjeta() {
@@ -658,56 +655,74 @@
     desactivarReserva();
   }
 
-  /** Cambia el tamaño de la burbuja (aviso, explicación...) y vuelve a ubicarla. */
+  /** Burbuja corta que dice cómo volver a pedir ayuda (se cierra sola). */
+  function mostrarBreve(texto, aviso) {
+    estado.modo = 'inactivo';
+    mostrarTarjeta({ texto, aviso, conAcciones: false, ancla: anclaDelAsistente(), breve: true });
+  }
+
+  /** Cambia una parte de la burbuja (aviso, explicación...) y la vuelve a ubicar. */
   function actualizarParte(id, texto) {
     if (!parte(id)) return;
     mostrarTexto(id, texto);
     colocarBurbuja();
   }
 
-  function textoProgreso() {
-    return `Paso ${Math.min(estado.indicePaso + 1, GUION.length)} de ${GUION.length}`;
+  /** Franja superior: dice si la última ayuda vino de la IA real o del respaldo local. */
+  function actualizarFranja() {
+    const conIA = estado.ultimaFuente ? estado.ultimaFuente === 'IA real' : Boolean(window.PASO_CONFIG && window.PASO_CONFIG.urlIA);
+    ui.franja.textContent = `Prototipo · datos ficticios · ${conIA ? 'IA real' : 'IA de respaldo'}`;
   }
 
-  /* ================= Flujo principal ================= */
+  /* ================= Un toque en AYUDA ================= */
 
-  function alTocarPedirAyuda() {
-    const app = estado.tienda;
+  function alTocarAyuda() {
     if (ignorarProximoClic) { ignorarProximoClic = false; return; } // venía de un arrastre
+    const app = estado.tienda;
     if (!app || !(app.esTienda || app.esInicio) || estado.mirando) return;
     if (estado.escudoActivo) return parte('btn-escudo-cerrar').focus();
-    estado.oculto = false;
-    // En la pasarela de pago / banco: nunca se captura la pantalla
-    if (estado.pausado || esDominioProtegido(app.url())) return pausarPorPrivacidad();
-    if (!navigator.onLine) return sinSenal();
-    mostrarMirando(anclaDelAsistente(), () => {
-      // Si mientras "miraba" la persona llegó a la pasarela o cambió de app, no se captura nada
-      const actual = estado.tienda;
-      if (!actual || !(actual.esTienda || actual.esInicio)) return;
-      if (estado.pausado || esDominioProtegido(actual.url())) return pausarPorPrivacidad();
-      analizarPagina(); // captura → oculta datos → IA → borra la captura
-      if (estado.modo === 'guiando') mostrarPasoActual({ hablarDeNuevo: true });
-      else preguntarQueComprar();
+    sumarMetrica('pedidosAyuda');
+    estado.instruccion = null;
+    ocultarResaltado();
+    // En la pasarela de pago / banco: NUNCA se captura ni se llama a la IA
+    if (esDominioProtegido(app.url())) return mostrarPausa();
+    if (!estado.objetivo) return preguntarQueNecesita();
+    pedirAyuda('comprar');
+  }
+
+  function preguntarQueNecesita() {
+    estado.modo = 'preguntando';
+    mostrarTarjeta({
+      texto: MENSAJES.queNecesitas, conAcciones: false, ancla: anclaDelAsistente(),
+      opciones: [
+        { etiqueta: 'Quiero comprar algo', alTocar: preguntarQueComprar },
+        { etiqueta: 'No sé qué hacer aquí', alTocar: () => pedirAyuda('no_se', 'No sé qué hacer aquí') },
+        { etiqueta: '¿Esto es seguro?', alTocar: () => pedirAyuda('seguridad', '¿Esto es seguro?') }
+      ]
     });
+    hablar(MENSAJES.queNecesitas);
+    parte('tarjeta-opciones').querySelector('button').focus();
   }
 
   function preguntarQueComprar() {
     estado.modo = 'preguntando';
-    ocultarResaltado();
     mostrarTarjeta({
-      texto: MENSAJES.pregunta,
-      conAcciones: false,
-      ancla: anclaDelAsistente(),
+      texto: MENSAJES.queComprar, conAcciones: false, ancla: anclaDelAsistente(),
       opciones: [
-        { etiqueta: 'Zapatillas', alTocar: () => empezarGuia('zapatillas', 'Zapatillas') },
+        { etiqueta: 'Zapatillas', alTocar: () => elegirObjetivo('zapatillas', 'Zapatillas') },
         { etiqueta: '🎤 Decirlo con mi voz', nombreAccesible: 'Decir con mi voz lo que quiero comprar', alTocar: escucharMicrofono }
       ]
     });
-    hablar(MENSAJES.pregunta);
+    hablar(MENSAJES.queComprar);
     parte('tarjeta-opciones').querySelector('button').focus();
   }
 
-  /** Micrófono simulado: solo escucha al apretar el botón y lo muestra. */
+  function elegirObjetivo(objetivo, respuesta) {
+    estado.objetivo = objetivo;
+    pedirAyuda('comprar', respuesta);
+  }
+
+  /** Micrófono simulado: solo escucha al apretar su botón y lo muestra. */
   function escucharMicrofono(evento) {
     evento.currentTarget.disabled = true;
     parte('escuchando').hidden = false;
@@ -715,147 +730,131 @@
     callar();
     estado.temporizadorMicrofono = window.setTimeout(() => {
       estado.temporizadorMicrofono = null;
-      if (estado.modo === 'preguntando') empezarGuia('zapatillas', '🎤 zapatillas');
+      if (estado.modo === 'preguntando') elegirObjetivo('zapatillas', '🎤 zapatillas');
     }, DEMORA_MICROFONO_MS);
   }
 
-  /** Si la persona ya avanzó sola, el asistente parte desde donde está. */
-  function pasoSegunPantalla(app) {
-    const indice = (id) => GUION.findIndex((p) => p.id === id);
-    if (!app.esTienda) return indice('abrirTienda');
-    const e = app.estado();
-    const mapa = {
-      inicio: indice('buscar'),
-      resultados: indice('elegirProducto'),
-      ficha: e.carrito.length ? indice('irCarrito') : e.talla ? indice('agregar') : indice('elegirTalla'),
-      carrito: e.carrito.length ? indice('pagar') : indice('buscar'),
-      pago: e.pagado ? indice('confirmar') : indice('pagarBanco')
-    };
-    return mapa[e.pantalla] !== undefined ? mapa[e.pantalla] : indice('buscar');
+  function esperar(ms) {
+    return new Promise((resolver) => window.setTimeout(resolver, ms));
   }
 
-  /** respuesta: lo que la persona eligió o dijo, se muestra como su globo de chat. */
-  function empezarGuia(producto, respuesta) {
-    estado.modo = 'guiando';
-    estado.producto = producto;
-    estado.respuestaPersona = respuesta || '';
-    estado.indicePaso = pasoSegunPantalla(estado.tienda);
-    metricas = { ...metricas, inicio: metricas.inicio || Date.now() };
-    analizarPagina();
-    mostrarPasoActual();
+  /**
+   * capturarPantalla(): UNA captura interna de lo visible, con los datos sensibles
+   * tapados. Se cuenta como tomada; quien la usa debe llamar a borrarCaptura().
+   */
+  async function capturarPantalla() {
+    try {
+      const captura = await Captura.capturar(ui.pagina, esSensible);
+      capturas = { ...capturas, tomadas: capturas.tomadas + 1 };
+      return captura;
+    } catch (error) {
+      return null; // si no se pudo dibujar, la ayuda sigue con el respaldo local
+    }
   }
 
-  function mostrarPasoActual({ aviso = '', hablarDeNuevo = true } = {}) {
-    if (estado.escudoActivo || estado.pausado || estado.oculto) return;
-    const paso = GUION[estado.indicePaso];
-    if (!paso) return;
-    const resultado = interpretarPantalla(estado.ultimaEstructura || analizarPagina(), paso);
-    if (resultado.confianza < UMBRAL_CONFIANZA) return ofrecerFamiliar();
-    estado.selectorActual = resultado.selector;
-    estado.selectorPermitido = resultado.permitido;
-    const ocultos = estado.ultimaEstructura ? estado.ultimaEstructura.camposOcultos : 0;
-    const persona = estado.respuestaPersona;
-    estado.respuestaPersona = ''; // la respuesta de la persona se ve solo una vez
-    mostrarTarjeta({
-      texto: resultado.texto, aviso, progreso: textoProgreso(), ancla: resultado.selector, persona,
-      privacidad: ocultos ? `Oculté ${ocultos} datos privados antes de leer esta pantalla.` : ''
-    });
-    resaltar(resultado.selector);
-    if (hablarDeNuevo) hablar(aviso ? `${aviso} ${resultado.texto}` : resultado.texto);
+  /** Borra la captura al instante: vacía el canvas, suelta las variables. Nunca se guarda. */
+  function borrarCaptura(captura) {
+    if (!captura) return;
+    captura.borrar();
+    capturas = { ...capturas, borradas: capturas.borradas + 1 };
   }
 
-  /** Avanza si la acción de la app corresponde al paso actual (o a uno siguiente). */
-  function avanzarSiCorresponde(accion) {
-    if (!accion) return false;
-    const encontrado = GUION.findIndex((p, i) => i >= estado.indicePaso && p.accionEsperada === accion);
-    if (encontrado === -1) return false;
-    estado.indicePaso = encontrado + 1;
-    return true;
-  }
-
-  function finalizarCompra() {
-    estado.modo = 'terminado';
-    estado.selectorActual = null;
-    metricas = { ...metricas, fin: Date.now() };
-    ocultarResaltado();
-    // En la zona reservada: nunca tapa el texto de confirmación; la colita apunta al título
-    mostrarTarjeta({ texto: MENSAJES.exito, progreso: 'Compra terminada', conAcciones: false, ancla: 'h1', modo: 'pie' });
-    hablar(MENSAJES.exito);
-  }
-
-  /** La app avisa cada vez que cambia algo en pantalla. */
-  function alCambiarTienda(accion) {
+  /**
+   * Una ayuda completa: captura → IA (o respaldo local) → borrar → UNA instrucción.
+   * peticion: 'comprar' | 'no_se' | 'seguridad'. respuestaPersona: su globo de chat.
+   */
+  async function pedirAyuda(peticion, respuestaPersona) {
     const app = estado.tienda;
-    const url = app.url();
-    ui.url.value = url;
-    if (esDominioProtegido(url)) {
-      if (estado.modo === 'guiando') avanzarSiCorresponde(accion);
-      return pausarPorPrivacidad();
+    if (esDominioProtegido(app.url())) return mostrarPausa(); // nunca en la pasarela
+    estado.peticion = peticion;
+    estado.respuestaPersona = respuestaPersona || '';
+    estado.modo = 'inactivo';
+    ocultarTarjeta();
+    mostrarMirando(true);
+    const inicio = Date.now();
+    const urlInicial = app.url();
+    const dibujoInicial = ui.pagina.firstElementChild; // cambia si la tienda vuelve a dibujarse
+    let captura = null;
+    try {
+      const { lista, mapa } = Captura.listarElementosTocables(ui.pagina, esSensible);
+      estado.ultimosElementos = lista;
+      captura = await capturarPantalla();
+      let datosIA = null;
+      if (captura) {
+        const consulta = {
+          imagen: captura.base64, elementos: lista, peticion,
+          objetivo: estado.objetivo || '', pantalla: obtenerDominio(urlInicial)
+        };
+        datosIA = await IA.pedirInstruccion(consulta);
+        consulta.imagen = null;
+      }
+      borrarCaptura(captura);
+      captura = null;
+      await esperar(Math.max(0, DURACION_MINIMA_MIRANDO_MS - (Date.now() - inicio)));
+      mostrarMirando(false);
+      if (estado.tienda !== app || esDominioProtegido(app.url())) return; // cambió de app o entró a la pasarela
+      // Si la pantalla cambió mientras miraba, la respuesta de la IA ya no sirve: se usa la pantalla actual
+      const mismaPantalla = app.url() === urlInicial && ui.pagina.firstElementChild === dibujoInicial;
+      if (datosIA && !mismaPantalla) datosIA = null;
+      let respuesta = datosIA ? respuestaDeIA(datosIA, mapa) : respuestaLocal(peticion);
+      // Defensa extra: si en el teléfono se detecta una estafa, eso manda sobre cualquier respuesta de la IA
+      if (datosIA && respuesta.tipoMensaje !== 'alerta_estafa') {
+        const local = respuestaLocal(peticion);
+        if (local.tipoMensaje === 'alerta_estafa') respuesta = local;
+      }
+      estado.ultimaFuente = datosIA ? 'IA real' : 'respaldo';
+      actualizarFranja();
+      sumarMetrica(datosIA ? 'respuestasIA' : 'respuestasRespaldo');
+      mostrarRespuesta(respuesta);
+    } catch (error) {
+      // Algo inesperado: AYUDA nunca queda bloqueado y la persona recibe un mensaje calmado
+      borrarCaptura(captura);
+      sinSenal();
+    } finally {
+      if (estado.mirando) mostrarMirando(false);
     }
-    const veniaDePausa = estado.pausado;
-    estado.pausado = false;
-    if (veniaDePausa && estado.modo !== 'guiando') ocultarTarjeta();
-    actualizarBurbuja();
-    if (!app.esTienda && !app.esInicio) return;
-    if (app.estado().caida) return paginaCaida();
-    if (estado.errorActivo === 'caida') return recuperarDeError();
-    const estructura = analizarPagina();
-    const guiando = estado.modo === 'guiando';
-    const avanzo = guiando && avanzarSiCorresponde(accion);
-    const selectorEstafa = detectarEstafa(estructura);
-    if (selectorEstafa && !estado.escudoActivo) return activarEscudo(selectorEstafa);
-    if (!guiando) return colocarBurbuja();
-    if (app.esTienda && app.estado().pantalla === 'exito') return finalizarCompra();
-    // Al volver de la pasarela, el asistente se reactiva solo para el último paso
-    if (avanzo || veniaDePausa) return mostrarPasoActual();
-    if (estado.selectorActual && !ui.pagina.querySelector(estado.selectorActual)) {
-      // La persona cambió de pantalla por su cuenta: el guion se reubica sin contar error
-      estado.indicePaso = pasoSegunPantalla(app);
-      return mostrarPasoActual();
+  }
+
+  /** Muestra UNA respuesta según su tipo. */
+  function mostrarRespuesta(respuesta) {
+    const persona = estado.respuestaPersona;
+    estado.respuestaPersona = '';
+    if (respuesta.tipoMensaje === 'alerta_estafa') return activarEscudo(respuesta.elemento || ui.pagina.querySelector('[data-falso]'));
+    if (respuesta.tipoMensaje === 'no_veo_bien') return errorNoSeVe();
+    if (respuesta.tipoMensaje === 'respuesta_seguridad') {
+      estado.modo = 'inactivo';
+      mostrarTarjeta({ texto: respuesta.texto, persona, ancla: anclaDelAsistente(), conCambiar: Boolean(estado.objetivo) });
+      return hablar(respuesta.texto);
     }
-    reubicarResaltado();
+    if (respuesta.confianza < UMBRAL_CONFIANZA) return ofrecerFamiliar(persona);
+    mostrarInstruccion(respuesta, persona);
   }
 
-  /* ================= Errores y ayuda ================= */
-
-  function alClicEnPagina(evento) {
-    if (evento.target.closest('[data-falso]')) return bloquearMensajeFalso(evento);
-    if (estado.modo !== 'guiando' || estado.pausado || estado.oculto) return;
-    const esInteractivo = evento.target.closest(SELECTOR_INTERACTIVO);
-    if (!esInteractivo) return; // tocar un espacio vacío no cuenta como error
-    if (estado.escudoActivo) return detenerEvento(evento);
-    const objetivo = estado.selectorActual && ui.pagina.querySelector(estado.selectorActual);
-    if (objetivo && objetivo.contains(evento.target)) return;
-    const permitido = estado.selectorPermitido && ui.pagina.querySelector(estado.selectorPermitido);
-    if (permitido && permitido.contains(evento.target)) return; // p. ej. cambiar de talla o corregir un dato
-    detenerEvento(evento);
-    registrarToqueIncorrecto();
-  }
-
-  function detenerEvento(evento) {
-    evento.preventDefault();
-    evento.stopImmediatePropagation();
-  }
-
-  function registrarToqueIncorrecto() {
-    const paso = GUION[estado.indicePaso];
-    const errores = sumarError(paso.id);
-    vibrar(VIBRACION_ERROR);
-    if (errores >= MAX_ERRORES) return ofrecerFamiliar();
-    mostrarPasoActual({ aviso: MENSAJES.error });
-  }
-
-  function ofrecerFamiliar() {
+  function mostrarInstruccion(respuesta, persona) {
+    const pasoIndice = GUION.findIndex((p) => p.id === respuesta.paso);
+    const generico = GUION[pasoIndice];
+    const ocultos = leerEstructuraSegura().camposOcultos;
+    estado.modo = respuesta.final ? 'inactivo' : 'mostrando';
+    estado.instruccion = respuesta.final ? null
+      : { elemento: respuesta.elemento, permitido: respuesta.permitido, paso: respuesta.paso, momento: Date.now() };
+    estado.ultimaExplicacion = generico ? completarTexto(generico.explicacion, estado.objetivo || PRODUCTO_POR_DEFECTO) : '';
     mostrarTarjeta({
-      texto: MENSAJES.familiar,
-      progreso: textoProgreso(),
-      ancla: estado.selectorActual,
-      opciones: [
-        { etiqueta: '📞 Llamar a un familiar', alTocar: llamarFamiliar },
-        { etiqueta: 'Seguir intentando', alTocar: () => mostrarPasoActual() }
-      ]
+      texto: respuesta.texto, pasoIndice, persona, conCambiar: Boolean(estado.objetivo),
+      conAcciones: !respuesta.final, // la burbuja final es corta: no tapa el pedido ni el pie
+      ancla: respuesta.elemento, modo: respuesta.final ? 'pie' : 'junto',
+      privacidad: ocultos ? `Oculté ${ocultos} datos privados antes de mirar esta pantalla.` : ''
     });
-    hablar(MENSAJES.familiar);
+    if (!respuesta.final) resaltar(respuesta.elemento);
+    hablar(respuesta.texto);
+  }
+
+  function ofrecerFamiliar(persona) {
+    estado.modo = 'inactivo';
+    mostrarTarjeta({
+      texto: MENSAJES.noSeguro, persona, ancla: anclaDelAsistente(),
+      opciones: [{ etiqueta: '📞 Llamar a un familiar', alTocar: llamarFamiliar }]
+    });
+    hablar(MENSAJES.noSeguro);
   }
 
   function llamarFamiliar() {
@@ -864,20 +863,57 @@
     hablar(MENSAJES.llamando);
   }
 
+  /** "Cambiar lo que busco": olvida el objetivo y vuelve a preguntar. */
+  function cambiarObjetivo() {
+    estado.objetivo = null;
+    estado.instruccion = null;
+    ocultarResaltado();
+    preguntarQueComprar();
+  }
+
+  /* ================= Después de una instrucción: la persona toca ================= */
+
+  /**
+   * Solo actúa si hay una instrucción a la vista. Toque correcto: pasa y la burbuja
+   * se despide. Toque equivocado: se detiene, vibra suave y avisa con calma.
+   * Sin instrucción, el asistente no hace nada (la persona compra sola).
+   */
+  function alClicEnPagina(evento) {
+    const enFalso = evento.target.closest('[data-falso]');
+    if (enFalso && estado.escudoActivo) return bloquearMensajeFalso(evento);
+    const instruccion = estado.instruccion;
+    if (!instruccion) return; // sin instrucción activa, el asistente nunca dice nada
+    const vigencia = (window.PASO_CONFIG && window.PASO_CONFIG.vigenciaInstruccionMs) || 15000;
+    if (Date.now() - instruccion.momento > vigencia) { // instrucción vieja: se retira en silencio
+      estado.instruccion = null;
+      return ocultarResaltado();
+    }
+    // Solo cuenta un toque en un elemento interactivo de la tienda (no texto, no espacio vacío),
+    // y nunca sobre el mensaje falso de oferta
+    if (!evento.target.closest(SELECTOR_INTERACTIVO) || enFalso) return;
+    const correcto = (instruccion.elemento && instruccion.elemento.contains(evento.target)) ||
+      (instruccion.permitido && instruccion.permitido.contains(evento.target));
+    estado.instruccion = null;
+    ocultarResaltado();
+    // Toque correcto: la app lo procesa primero (p. ej. abre la tienda) y después la burbuja se despide
+    if (correcto) return window.setTimeout(() => mostrarBreve(MENSAJES.siguiente), 0);
+    evento.preventDefault();
+    evento.stopImmediatePropagation();
+    sumarError(instruccion.paso || 'otro');
+    vibrar(VIBRACION_ERROR);
+    mostrarBreve(MENSAJES.errorToque);
+    hablar(MENSAJES.errorToque);
+  }
+
   function repetir() {
     sumarMetrica('repetir');
-    if (estado.modo === 'guiando' && !estado.pausado && GUION[estado.indicePaso]) {
-      resaltar(estado.selectorActual, { enfocar: false });
-    }
+    if (estado.instruccion && estado.instruccion.elemento) resaltar(estado.instruccion.elemento, { enfocar: false });
     hablar(estado.ultimoHablado || parte('tarjeta-texto').textContent);
   }
 
   function noEntiendo() {
     sumarMetrica('noEntiendo');
-    const paso = GUION[estado.indicePaso];
-    const explicacion = estado.modo === 'guiando' && paso
-      ? completarTexto(paso.explicacion, estado.producto)
-      : 'Toca Pedir ayuda y te digo qué hacer.';
+    const explicacion = estado.ultimaExplicacion || 'Toca AYUDA y te digo qué hacer.';
     actualizarParte('tarjeta-explicacion', explicacion);
     hablar(explicacion);
   }
@@ -885,50 +921,72 @@
   function cerrarAsistente() {
     window.clearTimeout(estado.temporizadorMicrofono);
     estado.temporizadorMicrofono = null;
-    estado.oculto = false;
     estado.modo = 'inactivo';
-    estado.selectorActual = null;
+    estado.instruccion = null;
     ocultarTarjeta();
     ocultarResaltado();
     callar();
-    actualizarBurbuja();
+    actualizarBoton();
   }
 
-  /**
-   * "Ocultar": la ayuda se aparta, pero nunca desaparece sin decir cómo volver.
-   * Si estaba guiando, recuerda el paso: Pedir ayuda lo retoma.
-   */
+  /** "Ocultar": la ayuda se aparta, pero nunca desaparece sin decir cómo volver. */
   function ocultarAsistente() {
     window.clearTimeout(estado.temporizadorMicrofono);
+    estado.instruccion = null;
     ocultarResaltado();
     callar();
-    if (estado.modo === 'guiando') estado.oculto = true;
-    else estado.modo = 'inactivo';
-    mostrarTarjeta({ texto: MENSAJES.oculto, conAcciones: false, ancla: anclaDelAsistente(), breve: true });
+    mostrarBreve(MENSAJES.oculto);
     hablar(MENSAJES.oculto);
+  }
+
+  /* ================= Pasarela de pago / banco: no se mira ================= */
+
+  function mostrarPausa() {
+    estado.modo = 'inactivo';
+    // Alerta compacta: en la pasarela el asistente no mira ni desplaza la pantalla
+    mostrarTarjeta({ texto: MENSAJES.pausa, alerta: true, conAcciones: false, ancla: ui.btnAyuda });
+    hablar(`Cuidado. ${MENSAJES.pausa}`);
+  }
+
+  /* ================= Modo escudo (solo si la persona pidió ayuda) ================= */
+
+  function activarEscudo(elemento) {
+    estado.escudoActivo = true;
+    estado.modo = 'inactivo';
+    sumarMetrica('alertasEstafa');
+    dibujarDesdePlantilla(ui.plantillaEscudo);
+    actualizarBoton();
+    anclaActual = { ancla: elemento, modo: 'junto' };
+    colocarBurbuja();
+    vibrar(VIBRACION_ESCUDO);
+    resaltar(elemento, { variante: 'alerta', enfocar: false });
+    hablar(`${MENSAJES.escudo} No transfieras fuera de la tienda. No entregues claves. Si dudas, llama a un familiar.`);
+    parte('btn-escudo-cerrar').focus();
+  }
+
+  function bloquearMensajeFalso(evento) {
+    evento.preventDefault();
+    evento.stopImmediatePropagation();
+    vibrar(VIBRACION_ESCUDO);
+    actualizarParte('escudo-bloqueo', MENSAJES.bloqueo);
+    hablar(MENSAJES.bloqueo);
+  }
+
+  function cerrarEscudo() {
+    estado.escudoActivo = false;
+    ocultarResaltado();
+    estado.tienda.cerrarOfertaFalsa();
+    mostrarBreve(MENSAJES.siguiente);
+    ui.btnAyuda.focus();
   }
 
   /* ================= Errores: voz calmada, sin códigos y sin culpar a la persona ================= */
   // Usan la burbuja azul (no la de alerta): no son peligros.
 
-  /** Después de un error, todo vuelve a donde estaba. */
-  function recuperarDeError() {
-    estado.errorActivo = null;
-    if (estado.modo === 'guiando') {
-      analizarPagina();
-      mostrarPasoActual();
-    } else if (estado.modo === 'preguntando') {
-      preguntarQueComprar(); // se vuelve a hacer la misma pregunta
-    } else {
-      ocultarTarjeta();
-      ocultarResaltado();
-    }
-  }
-
-  /** 1. La IA no entiende la pantalla (zoom o imagen cortada). "Mover por mí" evita el gesto. */
+  /** La IA no ve bien la pantalla. "Mover por mí" evita el gesto y vuelve a mirar (es un toque de la persona). */
   function errorNoSeVe() {
     estado.errorActivo = 'vista';
-    ocultarResaltado();
+    estado.modo = 'inactivo';
     mostrarTarjeta({
       texto: MENSAJES.errorVista, ancla: anclaDelAsistente(),
       opciones: [{ etiqueta: 'Mover por mí', alTocar: moverPorMi }]
@@ -937,118 +995,80 @@
   }
 
   function moverPorMi() {
+    estado.errorActivo = null;
     ui.pagina.scrollTop += DESPLAZAMIENTO_MOVER_POR_MI;
-    recuperarDeError();
+    pedirAyuda(estado.peticion);
   }
 
-  /** 2. La página de la tienda se cayó: se resalta la flechita redonda para recargar. */
+  /** La página de la tienda se cayó: se resalta la flechita redonda para recargar. */
   function paginaCaida() {
     estado.errorActivo = 'caida';
-    estado.selectorActual = '#tf-recargar'; // durante la guía, solo ese toque está permitido
-    estado.selectorPermitido = null;
-    mostrarTarjeta({ texto: MENSAJES.errorCaida, ancla: '#tf-recargar' });
-    resaltar('#tf-recargar');
+    const recargar = ui.pagina.querySelector('#tf-recargar');
+    estado.modo = 'mostrando';
+    estado.instruccion = { elemento: recargar, permitido: null, paso: 'recargar', momento: Date.now() };
+    mostrarTarjeta({ texto: MENSAJES.errorCaida, ancla: recargar });
+    resaltar(recargar);
     hablar(MENSAJES.errorCaida);
   }
 
-  /** 3. Sin internet o falla de la app: se reintenta solo cuando vuelve la conexión. */
+  /** Sin señal: la próxima vez que toque AYUDA se intenta de nuevo (con respaldo local si sigue sin red). */
   function sinSenal() {
-    if (estado.escudoActivo) return; // la alerta de estafa es más importante: no se reemplaza
+    if (estado.escudoActivo) return;
     estado.errorActivo = 'senal';
-    ocultarResaltado();
+    estado.modo = 'inactivo';
     mostrarTarjeta({ texto: MENSAJES.errorSenal, conAcciones: false, ancla: anclaDelAsistente() });
     hablar(MENSAJES.errorSenal);
-  }
-
-  function alVolverLaSenal() {
-    if (estado.errorActivo === 'senal') recuperarDeError();
-  }
-
-  function alPerderLaSenal() {
-    const enUso = estado.modo === 'guiando' || estado.modo === 'preguntando';
-    if (enUso && !estado.pausado && !ui.pantallaApp.hidden) sinSenal();
   }
 
   /** Botones "Simular error" del panel de métricas (para el jurado). */
   function simularError(tipo) {
     cerrarModal(ui.metricas);
     if (tipo === 'vista') return errorNoSeVe();
-    if (tipo === 'senal') {
-      sinSenal();
-      window.setTimeout(alVolverLaSenal, DEMORA_SENAL_SIMULADA_MS); // en la demo, la señal vuelve sola
-      return;
-    }
+    if (tipo === 'senal') return sinSenal();
     if (!estado.tienda.esTienda) abrirApp('tiendafacil');
     estado.tienda.simularCaida();
   }
 
-  /* ================= Privacidad: pausa en la pasarela de pago ================= */
+  /* ================= La app avisa que cambió la pantalla ================= */
 
-  function pausarPorPrivacidad() {
-    estado.pausado = true;
-    ocultarResaltado();
-    // Alerta compacta (sin fila de botones): en la pasarela el asistente no mira ni desplaza
-    // la pantalla, así que la zona reservada debe ser chica para no esconder el botón del banco.
-    mostrarTarjeta({ texto: MENSAJES.pausa, alerta: true, conAcciones: false, ancla: ui.btnAyuda });
-    hablar(`Cuidado. ${MENSAJES.pausa}`);
-  }
-
-  /* ================= Modo escudo ================= */
-
-  function activarEscudo(selector) {
-    estado.escudoActivo = true;
-    metricas = { ...metricas, escudoMostrado: true };
-    dibujarDesdePlantilla(ui.plantillaEscudo);
-    actualizarBurbuja();
-    anclaActual = { ancla: selector, modo: 'junto' };
+  /** Nunca muestra ayuda por su cuenta: solo actualiza el botón, las métricas y la burbuja breve. */
+  function alCambiarTienda(accion) {
+    const app = estado.tienda;
+    ui.url.value = app.url();
+    if (accion === 'caida') return paginaCaida();
+    if (accion === 'recargar') estado.errorActivo = null;
+    if (app.esTienda && app.estado().pantalla === 'exito' && accion === 'confirmar') sumarMetrica('comprasTerminadas');
+    // Una instrucción cuyo elemento ya no está en pantalla se retira en silencio
+    if (estado.instruccion && !(estado.instruccion.elemento && estado.instruccion.elemento.isConnected)) {
+      estado.instruccion = null;
+      ocultarTarjeta();
+      ocultarResaltado();
+    }
+    // Al salir de la pasarela, la advertencia de pausa ya no corresponde (no hay reactivación)
+    if (!esDominioProtegido(app.url()) && parte('globo') && parte('globo').classList.contains('globo-alerta')) ocultarTarjeta();
+    actualizarBoton();
     colocarBurbuja();
-    vibrar(VIBRACION_ESCUDO);
-    resaltar(selector, { variante: 'alerta', enfocar: false });
-    hablar(`${MENSAJES.escudo} No transfieras fuera de la tienda. No entregues claves. Si dudas, llama a un familiar.`);
-    parte('btn-escudo-cerrar').focus();
-  }
-
-  function bloquearMensajeFalso(evento) {
-    detenerEvento(evento);
-    metricas = { ...metricas, cayoEnFalso: true };
-    if (!estado.escudoActivo) activarEscudo('[data-falso]');
-    vibrar(VIBRACION_ESCUDO);
-    actualizarParte('escudo-bloqueo', MENSAJES.bloqueo);
-    hablar(MENSAJES.bloqueo);
-  }
-
-  function cerrarEscudo() {
-    estado.escudoActivo = false;
-    ocultarTarjeta();
-    ocultarResaltado();
-    estado.tienda.cerrarOfertaFalsa();
-    analizarPagina();
-    actualizarBurbuja();
-    if (estado.modo === 'guiando') mostrarPasoActual();
-    else ui.btnAyuda.focus();
   }
 
   /* ================= Apps del teléfono ================= */
 
-  /** Abre una app del teléfono simulado. La guía en curso se reubica sola. */
   function abrirApp(idApp) {
     if (estado.tienda) estado.tienda.destruir();
-    Object.assign(estado, { pausado: false, escudoActivo: false, ultimaEstructura: null });
+    cerrarAsistente();
+    estado.escudoActivo = false;
+    estado.errorActivo = null;
     ui.pagina.scrollTop = 0;
-    // Fuera de una guía en curso, cualquier burbuja anterior se cierra al cambiar de app
-    if (estado.modo !== 'guiando') cerrarAsistente();
     const app = Tiendas.montar(idApp, ui.pagina, alCambiarTienda, { alAbrirApp });
     estado.tienda = app;
     ui.url.hidden = Boolean(app.esInicio); // la pantalla de inicio no tiene dirección
     if (app.esTienda) metricas = { ...metricas, tienda: app.nombre };
     app.iniciar();
-    actualizarBurbuja();
+    actualizarBoton();
   }
 
-  /** Tocar un ícono de la pantalla de inicio. Abrir la tienda completa el paso 1. */
+  /** Tocar un ícono del inicio. "Pedir ayuda" es el botón AYUDA del inicio. */
   function alAbrirApp(idApp) {
-    if (idApp === 'pasoapaso') return alTocarPedirAyuda(); // el ícono de Paso a Paso en el inicio
-    if (estado.modo === 'guiando') avanzarSiCorresponde('abrir-tienda');
+    if (idApp === 'pasoapaso') return alTocarAyuda();
     abrirApp(idApp);
   }
 
@@ -1057,11 +1077,106 @@
     abrirApp('inicio');
   }
 
+  /* ================= Modo "Compartir captura" (tiendas reales) ================= */
+
+  let compartida = null; // { url, temporizador }
+
+  /** Recibe una captura compartida desde otra app (share_target). Es una acción de la persona. */
+  function recibirCapturaCompartida(archivo) {
+    borrarCapturaCompartida();
+    capturas = { ...capturas, tomadas: capturas.tomadas + 1 };
+    compartida = { archivo, url: URL.createObjectURL(archivo), temporizador: null };
+    compartida.temporizador = window.setTimeout(borrarCapturaCompartida, VIGENCIA_CAPTURA_COMPARTIDA_MS);
+    ui.compartidoImagen.src = compartida.url;
+    ui.compartidoMarca.hidden = true;
+    ui.compartido.hidden = false;
+    ui.compartidoTexto.textContent = MENSAJES.queNecesitas;
+    const opciones = [
+      { etiqueta: 'Quiero comprar algo', alTocar: () => analizarCompartida('comprar') },
+      { etiqueta: 'No sé qué hacer aquí', alTocar: () => analizarCompartida('no_se') },
+      { etiqueta: '¿Esto es seguro?', alTocar: () => analizarCompartida('seguridad') }
+    ];
+    ui.compartidoOpciones.replaceChildren(...opciones.map(crearBotonOpcion));
+    hablar(MENSAJES.queNecesitas);
+  }
+
+  /** Reduce la imagen compartida a 720px de ancho, JPEG 0.7, solo en memoria. */
+  async function imagenCompartidaEnBase64() {
+    await ui.compartidoImagen.decode();
+    const imagen = ui.compartidoImagen;
+    const escala = Math.min(1, 720 / imagen.naturalWidth);
+    let lienzo = document.createElement('canvas');
+    lienzo.width = Math.round(imagen.naturalWidth * escala);
+    lienzo.height = Math.round(imagen.naturalHeight * escala);
+    const contexto = lienzo.getContext('2d');
+    contexto.fillStyle = '#FFFFFF'; // JPEG no tiene transparencia: fondo blanco, no negro
+    contexto.fillRect(0, 0, lienzo.width, lienzo.height);
+    contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    const base64 = lienzo.toDataURL('image/jpeg', 0.7).split(',')[1];
+    lienzo.width = 0;
+    lienzo.height = 0;
+    lienzo = null;
+    return base64;
+  }
+
+  async function analizarCompartida(peticion) {
+    if (!compartida) return;
+    ui.compartidoOpciones.replaceChildren();
+    ui.compartidoTexto.textContent = 'Mirando…';
+    let imagen = await imagenCompartidaEnBase64();
+    const datos = await IA.pedirInstruccion({ imagen, elementos: [], peticion, objetivo: estado.objetivo || '', modo: 'compartida' });
+    imagen = null;
+    if (!compartida) return;
+    const texto = datos ? `${datos.texto} ${MENSAJES.compartidaFinal}` : MENSAJES.compartidaSinIA;
+    if (datos && datos.caja) {
+      Object.assign(ui.compartidoMarca.style, {
+        left: `${datos.caja.x * 100}%`, top: `${datos.caja.y * 100}%`,
+        width: `${datos.caja.ancho * 100}%`, height: `${datos.caja.alto * 100}%`
+      });
+      ui.compartidoMarca.hidden = false;
+    }
+    if (datos && datos.tipoMensaje === 'alerta_estafa') sumarMetrica('alertasEstafa');
+    ui.compartidoTexto.textContent = texto;
+    hablar(texto);
+  }
+
+  /** Borra la captura compartida: al cerrar o a los 2 minutos, lo que pase primero. */
+  function borrarCapturaCompartida() {
+    if (!compartida) return;
+    window.clearTimeout(compartida.temporizador);
+    URL.revokeObjectURL(compartida.url);
+    ui.compartidoImagen.removeAttribute('src');
+    ui.compartidoMarca.hidden = true;
+    ui.compartido.hidden = true;
+    compartida.archivo = null;
+    compartida = null;
+    capturas = { ...capturas, borradas: capturas.borradas + 1 };
+  }
+
+  /** Si la app se abrió desde "Compartir", pide la imagen al service worker (que no la guarda). */
+  function revisarCapturaCompartida() {
+    const parametros = new URLSearchParams(window.location.search);
+    if (!parametros.has('compartido') || !('serviceWorker' in navigator)) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    navigator.serviceWorker.ready.then((registro) => {
+      const canal = new MessageChannel();
+      canal.port1.onmessage = (mensaje) => {
+        if (mensaje.data) return recibirCapturaCompartida(mensaje.data);
+        // El teléfono pudo cerrar el service worker antes de entregarla: se avisa con calma
+        ui.compartido.hidden = false;
+        ui.compartidoTexto.textContent = 'No pude recibir la captura. Compártela de nuevo, por favor.';
+        ui.compartidoOpciones.replaceChildren();
+      };
+      (navigator.serviceWorker.controller || registro.active).postMessage('dame-la-captura', [canal.port2]);
+    });
+  }
+
   /* ================= Ajustes, métricas y modales ================= */
 
   function cambiarTamanoTexto(boton) {
     document.documentElement.style.fontSize = ESCALAS_TEXTO[boton.dataset.escala];
     document.querySelectorAll('.btn-texto').forEach((b) => b.setAttribute('aria-pressed', String(b === boton)));
+    colocarBurbuja();
   }
 
   function alternarOpcion(boton, campo, nombre) {
@@ -1069,11 +1184,6 @@
     boton.setAttribute('aria-pressed', String(estado[campo]));
     boton.textContent = `${nombre}: ${estado[campo] ? 'sí' : 'no'}`;
     if (campo === 'vozActiva' && !estado.vozActiva) callar();
-  }
-
-  function formatearDuracion(ms) {
-    const segundos = Math.round(ms / 1000);
-    return `${Math.floor(segundos / 60)} min ${segundos % 60} s`;
   }
 
   function filaMetrica(termino, valor) {
@@ -1086,27 +1196,35 @@
 
   function dibujarMetricas() {
     const m = metricas;
-    const tiempo = m.inicio ? formatearDuracion((m.fin || Date.now()) - m.inicio) : 'Aún no empieza';
-    const errores = GUION.map((p) => `${p.id}: ${m.erroresPorPaso[p.id] || 0}`).join(' · ');
+    const fuente = estado.ultimaFuente || 'todavía no pide ayuda';
+    const resumen = [
+      ['Capturas tomadas / borradas / guardadas', `${capturas.tomadas} / ${capturas.borradas} / ${capturasGuardadas.length}`],
+      ['Datos ocultos', `${m.camposOcultos} (ejemplo: Tarjeta: ${Captura.TAPADO})`],
+      ['Veces que pidió ayuda', String(m.pedidosAyuda)],
+      ['Fuente de la última ayuda', fuente]
+    ];
+    const errores = Object.entries(m.erroresPorPaso).map(([paso, n]) => `${paso}: ${n}`).join(' · ') || 'Ninguno';
     const filas = [
       ['Tienda usada', m.tienda || 'Ninguna todavía'],
-      ['Tiempo total', tiempo + (m.inicio && !m.fin ? ' (en curso)' : '')],
-      ['Errores por paso', errores],
-      ['Veces que tocó "Repetir"', String(m.repetir)],
-      ['Veces que tocó "No entiendo"', String(m.noEntiendo)],
-      ['Llamadas a familiar (simuladas)', String(m.llamadasFamiliar)],
-      ['Modo escudo mostrado', m.escudoMostrado ? 'Sí' : 'No'],
-      ['Cayó en el mensaje falso', m.cayoEnFalso ? 'Sí (bloqueado)' : 'No'],
-      ['Datos ocultos', `${m.camposOcultos} campos`],
-      ['Capturas', `Capturas tomadas: ${capturas.tomadas} · Capturas borradas: ${capturas.borradas} · Guardadas: ${capturasGuardadas.length}`]
+      ['Compras terminadas', String(m.comprasTerminadas)],
+      ['Alertas de estafa detectadas', String(m.alertasEstafa)],
+      ['Respuestas', `IA real: ${m.respuestasIA} · Respaldo: ${m.respuestasRespaldo}`],
+      ['Toques equivocados', errores],
+      ['Veces que tocó "Repetir" / "No entiendo"', `${m.repetir} / ${m.noEntiendo}`],
+      ['Llamadas a familiar (simuladas)', String(m.llamadasFamiliar)]
     ];
+    ui.metricasResumen.replaceChildren(...resumen.flatMap(([t, v]) => filaMetrica(t, v)));
     ui.metricasLista.replaceChildren(...filas.flatMap(([t, v]) => filaMetrica(t, v)));
-    const campos = estado.ultimaEstructura
-      ? estado.ultimaEstructura.elementos.filter((e) => e.tipo === 'campo')
-      : [];
-    ui.vistaIa.textContent = campos.length
-      ? JSON.stringify(campos.map(({ nombre, valor }) => ({ nombre, valor })), null, 2)
-      : '(En esta pantalla no hay campos de formulario)';
+    ui.vistaIa.textContent = estado.ultimosElementos.length
+      ? JSON.stringify(estado.ultimosElementos.map(({ id, texto, tipo }) => ({ id, texto, tipo })), null, 2)
+      : '(Todavía no se ha pedido ayuda en esta pantalla)';
+    ui.detalle.hidden = true;
+    ui.btnDetalle.setAttribute('aria-expanded', 'false');
+  }
+
+  function alternarDetalle() {
+    ui.detalle.hidden = !ui.detalle.hidden;
+    ui.btnDetalle.setAttribute('aria-expanded', String(!ui.detalle.hidden));
   }
 
   let focoAntesDelModal = null;
@@ -1120,7 +1238,8 @@
   function abrirModal(modal, selectorFoco) {
     focoAntesDelModal = document.activeElement;
     modal.hidden = false;
-    modal.querySelector(selectorFoco).focus();
+    modal.querySelector(selectorFoco).focus({ preventScroll: true });
+    modal.querySelector('.panel-modal').scrollTop = 0; // que nada quede cortado arriba
   }
 
   function cerrarModal(modal) {
@@ -1166,9 +1285,11 @@
 
   function reiniciarDemo() {
     cerrarModal(ui.metricas);
-    cerrarAsistente();
-    metricas = crearMetricas('');
+    metricas = crearMetricas();
     capturas = { tomadas: 0, borradas: 0 };
+    estado.objetivo = null;
+    estado.ultimaFuente = '';
+    actualizarFranja();
     abrirApp('inicio');
   }
 
@@ -1180,20 +1301,18 @@
     $('#inc-listo-titulo').focus();
   }
 
+  /** "Está bien" (permiso único): primer contacto hablado, dentro de ese toque. */
   function terminarIncorporacion() {
     ui.incorporacion.hidden = true;
     ui.pantallaApp.hidden = false;
     ui.barraNav.hidden = false;
-    metricas = crearMetricas('');
     abrirApp('inicio');
-    // Primer contacto hablado, sin tutorial, en una burbuja de chat que apunta al ícono de Paso a Paso.
-    // Se habla dentro de este toque (política de autoplay de Chrome Android).
     mostrarTarjeta({ texto: MENSAJES.bienvenidaGlobo, ancla: '#app-pasoapaso', modo: 'pie' });
     $('#app-pasoapaso').focus();
     hablar(MENSAJES.bienvenida);
   }
 
-  /* ================= PWA: funciona sin internet ================= */
+  /* ================= PWA ================= */
 
   function registrarServiceWorker() {
     const esWeb = window.location.protocol === 'https:' || window.location.protocol === 'http:';
@@ -1203,51 +1322,56 @@
 
   /* ================= Conexión de eventos ================= */
 
-  /** Los botones de la burbuja se vuelven a crear en cada paso: se escuchan desde el contenedor. */
+  /** Los botones de la burbuja se vuelven a crear en cada ayuda: se escuchan desde el contenedor. */
   function alClicEnBurbuja(evento) {
     const boton = evento.target.closest('[data-accion-globo]');
     if (!boton) return;
-    const acciones = { repetir, 'no-entiendo': noEntiendo, ocultar: ocultarAsistente, 'cerrar-escudo': cerrarEscudo };
-    acciones[boton.dataset.accionGlobo]();
+    const acciones = {
+      repetir, 'no-entiendo': noEntiendo, ocultar: ocultarAsistente,
+      'cerrar-escudo': cerrarEscudo, cambiar: cambiarObjetivo
+    };
+    if (acciones[boton.dataset.accionGlobo]) acciones[boton.dataset.accionGlobo]();
   }
 
   function conectarEventos() {
     $('#inc-enlace').addEventListener('click', abrirEnlaceDelFamiliar);
     $('#inc-empezar').addEventListener('click', terminarIncorporacion);
-    ui.btnAyuda.addEventListener('click', alTocarPedirAyuda);
+    ui.btnAyuda.addEventListener('click', alTocarAyuda);
     ui.btnAyuda.addEventListener('pointerdown', alEmpezarArrastre);
     ui.btnAyuda.addEventListener('pointermove', alArrastrar);
     ui.btnAyuda.addEventListener('pointerup', alSoltarArrastre);
     ui.btnAyuda.addEventListener('pointercancel', () => { arrastre = null; ui.btnAyuda.classList.remove('arrastrando'); });
+    ui.tarjeta.addEventListener('click', alClicEnBurbuja);
+    $('#compartido-cerrar').addEventListener('click', borrarCapturaCompartida);
     document.querySelectorAll('.btn-lado').forEach((b) => b.addEventListener('click', () => cambiarLadoBoton(b.dataset.lado)));
     document.querySelectorAll('[data-simular]').forEach((b) => b.addEventListener('click', () => simularError(b.dataset.simular)));
-    window.addEventListener('online', alVolverLaSenal);
-    window.addEventListener('offline', alPerderLaSenal);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', ajustarAlTeclado);
-    ui.tarjeta.addEventListener('click', alClicEnBurbuja);
     $('#btn-inicio').addEventListener('click', volverAlInicio);
     $('#btn-ajustes').addEventListener('click', () => abrirModal(ui.ajustes, '#btn-ajustes-cerrar'));
     $('#btn-ajustes-cerrar').addEventListener('click', () => cerrarModal(ui.ajustes));
     $('#btn-metricas').addEventListener('click', abrirMetricas);
+    ui.btnDetalle.addEventListener('click', alternarDetalle);
     $('#btn-metricas-cerrar').addEventListener('click', () => cerrarModal(ui.metricas));
     $('#btn-reiniciar').addEventListener('click', reiniciarDemo);
     $('#btn-voz').addEventListener('click', (e) => alternarOpcion(e.currentTarget, 'vozActiva', 'Voz'));
     $('#btn-vibracion').addEventListener('click', (e) => alternarOpcion(e.currentTarget, 'vibracionActiva', 'Vibración'));
-    document.querySelectorAll('.btn-texto').forEach((b) => b.addEventListener('click', () => {
-      cambiarTamanoTexto(b);
-      colocarBurbuja();
-    }));
+    document.querySelectorAll('.btn-texto').forEach((b) => b.addEventListener('click', () => cambiarTamanoTexto(b)));
     ui.pagina.addEventListener('click', alClicEnPagina, true); // fase de captura: antes que la app
     document.addEventListener('keydown', alPresionarTecla);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', ajustarAlTeclado);
     window.addEventListener('resize', () => {
       ajustarAlTeclado();
       aplicarPosicionBoton(); // también al girar el teléfono
       evitarQueElBotonTape();
-      reubicarResaltado();
+      colocarBurbuja();
     });
   }
 
   conectarEventos();
+  actualizarFranja();
   registrarServiceWorker();
+  revisarCapturaCompartida();
   window.requestAnimationFrame(seguirResaltado);
+
+  // Punto de entrada para pruebas automáticas del modo "Compartir captura" (no expone datos)
+  window.PasoAPaso = Object.freeze({ recibirCapturaCompartida });
 })();

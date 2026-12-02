@@ -1,0 +1,7 @@
+# Secretos locales del Worker: NUNCA al repositorio
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+node_modules/
+.wrangler/

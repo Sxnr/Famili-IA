@@ -198,7 +198,7 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 .contenido.con-franja-ayuda .pantalla-app { padding-bottom: var(--franja-ayuda); }
 /* Mientras guía, hay espacio extra al final para que objetivo y burbuja quepan juntos */
 /* (es un espaciador y no un padding, para que la app pueda achicarse con la zona reservada) */
-.contenido.guiando .pagina::after { content: ""; display: block; height: 70vh; }
+.contenido.mostrando .pagina::after { content: ""; display: block; height: 70vh; }
 /* Zona reservada fija sobre PEDIR AYUDA: la app se achica, así la burbuja nunca tapa contenido */
 .contenido.con-reserva .pantalla-app { padding-bottom: calc(var(--franja-ayuda) + var(--reserva, 0px)); }
 .pagina {
@@ -366,7 +366,7 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
   background: var(--blanco); color: var(--asistente);
   font-size: 1.35rem; font-weight: 900;
 }
-.etiqueta-circular { font-size: 14px; font-weight: 700; line-height: 1.1; }
+.etiqueta-circular { font-size: 14px; font-weight: 700; line-height: 1.1; max-width: 76px; text-align: center; }
 
 /* Transición suave al cambiar de burbuja */
 .aparecer { animation: aparecer 0.22s ease-out; }
@@ -413,6 +413,14 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 }
 .grupo-control { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .etiqueta-control { font-weight: 700; font-size: 0.9rem; width: 100%; }
+.metricas-resumen {
+  display: grid; gap: 0.2rem; margin: 0;
+  background: #E8EEFC; border-radius: 14px; padding: 0.75rem 0.9rem;
+}
+.metricas-resumen dt { font-weight: 700; font-size: 0.9rem; }
+.metricas-resumen dd { margin: 0 0 0.35rem; font-size: 1.3rem; font-weight: 900; }
+/* Al desplazar hacia un objetivo, el título y los elementos no quedan pegados al borde */
+.pagina h1, .pagina button, .pagina form { scroll-margin-top: 12px; }
 .metricas-lista { display: grid; grid-template-columns: 1fr; gap: 0 1rem; margin: 0; font-size: 0.9rem; }
 .metricas-lista dt { font-weight: 700; }
 .metricas-lista dd { margin: 0 0 0.4rem; }
@@ -429,7 +437,7 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 .precio { display: block; font-size: 1.1rem; }
 .precio-grande { font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0; }
 .ficha { display: grid; gap: 0.5rem; }
-.ficha .img-zapatilla { max-width: 200px; }
+.ficha .img-zapatilla { max-width: 150px; }
 .subtitulo { font-size: 1.05rem; margin: 0.5rem 0; }
 .tallas-botones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
 .talla { min-height: 56px; font-size: 1.15rem; font-weight: 700; background: var(--blanco); color: var(--texto); border: 3px solid var(--borde); }
@@ -489,6 +497,19 @@ h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
   border-radius: 999px; font-weight: 800; padding: 0 1.2rem;
 }
 .flecha-recargar { font-size: 1.6rem; line-height: 1; }
+
+/* ---------- Modo "Compartir captura" ---------- */
+.compartido {
+  position: absolute; inset: 0; z-index: 90;
+  background: var(--texto); display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem;
+}
+.compartido-marco { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.compartido-imagen { max-width: 100%; max-height: 100%; display: block; }
+.compartido-marca {
+  position: absolute; border: 4px solid var(--asistente); border-radius: 12px;
+  box-shadow: 0 0 0 3px var(--blanco), 0 0 0 9999px rgba(0, 0, 0, 0.28);
+}
+.compartido-globo { max-height: 50%; overflow: auto; }
 
 /* ---------- Menos movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {

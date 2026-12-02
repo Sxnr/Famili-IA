@@ -1,0 +1,16 @@
+# Configuración del Worker de Paso a Paso.
+# La clave NO va aquí: se guarda como secreto con `npx wrangler secret put CLAVE_IA`.
+name = "paso-a-paso-ia"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Único origen al que se responde con CORS (GitHub Pages del proyecto)
+ORIGEN_PERMITIDO = "https://sxnr.github.io"
+# Proveedor y modelo configurables
+PROVEEDOR = "anthropic"
+MODELO = "claude-haiku-5-5"
+
+# Sin registros del cuerpo de las solicitudes
+[observability]
+enabled = false

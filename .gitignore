@@ -1,3 +1,9 @@
 node_modules/
 test-results/
 playwright-report/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+servidor/node_modules/
+servidor/.wrangler/

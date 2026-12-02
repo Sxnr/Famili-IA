@@ -68,7 +68,16 @@
     return DOMINIOS_PROTEGIDOS.some((d) => dominio === d || dominio.endsWith(`.${d}`));
   }
 
+  /** ¿Este campo de la pantalla (un <input>) tiene un dato sensible? Lo usa la captura para taparlo. */
+  function esCampoDelDomSensible(campo, nombreVisible) {
+    return esCampoSensible({
+      tipo: 'campo', tipoCampo: campo.type, nombre: nombreVisible || '',
+      autocompletar: campo.autocomplete, valor: campo.value
+    });
+  }
+
   window.PasoPrivacidad = Object.freeze({
+    esCampoDelDomSensible,
     OCULTO,
     ocultarCamposSensibles,
     esDominioProtegido,

@@ -1,0 +1,17 @@
+{
+  "name": "paso-a-paso-servidor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor intermedio de Paso a Paso (Cloudflare Worker): llama al modelo de visión y devuelve solo JSON.",
+  "type": "module",
+  "scripts": {
+    "desplegar": "wrangler deploy",
+    "local": "wrangler dev"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

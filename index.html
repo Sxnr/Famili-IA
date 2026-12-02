@@ -9,6 +9,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PEDIR AYUDA">
   <title>Paso a Paso</title>
+  <!-- Solo archivos propios; la única conexión externa permitida es el servidor intermedio (Worker) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icono-192.png">
@@ -20,7 +22,7 @@
     <div id="telefono" class="telefono">
       <div class="barra-estado">
         <span class="hora" aria-hidden="true">10:30</span>
-        <span class="franja" role="note">Prototipo · datos ficticios · IA simulada</span>
+        <span id="franja" class="franja" role="note">Prototipo · datos ficticios · IA de respaldo</span>
         <span class="bateria" aria-hidden="true">▮▮▮</span>
       </div>
 
@@ -29,8 +31,8 @@
         <div id="incorporacion" class="incorporacion">
           <section id="inc-chat" class="chat" aria-labelledby="inc-chat-titulo">
             <header class="chat-cabecera">
-              <span class="chat-avatar" aria-hidden="true">C</span>
-              <h1 id="inc-chat-titulo" class="chat-contacto">Carmen (tu hija)</h1>
+              <span class="chat-avatar" aria-hidden="true">S</span>
+              <h1 id="inc-chat-titulo" class="chat-contacto">Sofía (tu nieta)</h1>
             </header>
             <div class="chat-cuerpo">
               <p class="chat-burbuja">Abuela, te mando tu ayudante para comprar por internet. Toca aquí para activar la ayuda</p>
@@ -95,6 +97,7 @@
               <button type="button" id="btn-repetir" class="btn-circular" data-accion-globo="repetir"><span class="circulo" aria-hidden="true">🔊</span><span class="etiqueta-circular">Repetir</span></button>
               <button type="button" id="btn-no-entiendo" class="btn-circular" data-accion-globo="no-entiendo"><span class="circulo" aria-hidden="true">?</span><span class="etiqueta-circular">No entiendo</span></button>
               <button type="button" id="btn-cerrar" class="btn-circular" data-accion-globo="ocultar"><span class="circulo" aria-hidden="true">✕</span><span class="etiqueta-circular">Ocultar</span></button>
+              <button type="button" id="btn-cambiar" class="btn-circular" data-accion-globo="cambiar" hidden><span class="circulo" aria-hidden="true">↺</span><span class="etiqueta-circular">Cambiar lo que busco</span></button>
             </div>
           </div>
         </template>
@@ -113,6 +116,20 @@
             <button type="button" id="btn-escudo-cerrar" class="btn-alerta" data-accion-globo="cerrar-escudo">Entendido, cerrar el mensaje falso</button>
           </div>
         </template>
+
+        <!-- Modo "Compartir captura": una captura de otra app, compartida por la persona.
+             Se borra al cerrar o a los 2 minutos, lo que pase primero. -->
+        <section id="compartido" class="compartido" aria-label="Captura compartida" hidden>
+          <div class="compartido-marco">
+            <img id="compartido-imagen" class="compartido-imagen" alt="Captura de pantalla que compartiste">
+            <div id="compartido-marca" class="compartido-marca" aria-hidden="true" hidden></div>
+          </div>
+          <div class="globo compartido-globo" role="status" aria-live="polite">
+            <p id="compartido-texto" class="tarjeta-texto"></p>
+            <div id="compartido-opciones" class="opciones"></div>
+            <button type="button" id="compartido-cerrar" class="btn-opcion">Cerrar y borrar la captura</button>
+          </div>
+        </section>
 
         <!-- Ajustes de Paso a Paso -->
         <div id="ajustes" class="capa-modal" hidden>
@@ -144,15 +161,20 @@
         <div id="metricas" class="capa-modal" hidden>
           <section class="panel-modal" role="dialog" aria-modal="true" aria-labelledby="metricas-titulo">
             <h2 id="metricas-titulo">Métricas de la demo</h2>
-            <dl id="metricas-lista" class="metricas-lista"></dl>
+            <!-- Lo importante, en grande -->
+            <dl id="metricas-resumen" class="metricas-resumen"></dl>
             <div class="grupo-control" role="group" aria-labelledby="simular-titulo">
               <span id="simular-titulo" class="etiqueta-control">Simular error:</span>
               <button type="button" class="btn-control" data-simular="vista">La IA no ve bien</button>
               <button type="button" class="btn-control" data-simular="caida">Página caída</button>
               <button type="button" class="btn-control" data-simular="senal">Sin señal</button>
             </div>
-            <h3>Lo que "vería" la IA (campos del formulario; solo en la demo, la app real no lo conserva)</h3>
-            <pre id="vista-ia" class="vista-ia" tabindex="0" aria-label="Estructura enviada a la IA"></pre>
+            <dl id="metricas-lista" class="metricas-lista"></dl>
+            <button type="button" id="btn-detalle" class="btn-control" aria-expanded="false" aria-controls="detalle-tecnico">Ver detalle técnico</button>
+            <div id="detalle-tecnico" hidden>
+              <h3>Lo que "vería" la IA (lista de elementos; solo en la demo, la app real no la conserva)</h3>
+              <pre id="vista-ia" class="vista-ia" tabindex="0" aria-label="Lista de elementos enviada a la IA"></pre>
+            </div>
             <div class="metricas-acciones">
               <button type="button" id="btn-reiniciar" class="btn-asistente">Reiniciar demo</button>
               <button type="button" id="btn-metricas-cerrar" class="btn-secundario">Cerrar métricas</button>
@@ -169,7 +191,10 @@
     </div>
   </div>
 
+  <script src="config.js"></script>
   <script src="privacidad.js"></script>
+  <script src="captura.js"></script>
+  <script src="ia.js"></script>
   <script src="guion.js"></script>
   <script src="tiendas.js"></script>
   <script src="app.js"></script>
