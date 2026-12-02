@@ -1,6 +1,7 @@
 'use strict';
 /*
- * tiendas.js — Dos tiendas ficticias con diseños distintos + sus mapeadores.
+ * tiendas.js — Apps ficticias del teléfono simulado: dos tiendas con diseños
+ * distintos (+ sus mapeadores), Correo, Banco Ejemplo y la pantalla de inicio.
  *
  * Las tiendas funcionan solas, sin el asistente (para comparar).
  * El asistente solo se entera de lo que pasa mediante el aviso alCambiar.
@@ -296,6 +297,10 @@
   /* ---------- Mapeadores: paso genérico → elemento real ---------- */
 
   const MAPEADORES = Object.freeze({
+    // Pantalla de inicio del teléfono: solo el paso de abrir la tienda
+    'inicio.telefono': (pasoId) => ({
+      abrirTienda: { selector: '#inicio-tiendas', texto: 'Toca el ícono de una tienda, por ejemplo TiendaFácil.' }
+    }[pasoId]),
     'tiendafacil.cl': (pasoId) => ({
       buscar: { selector: '#tf-form-busqueda', texto: 'Toca la caja de búsqueda, arriba al centro.' },
       escribir: { selector: '#tf-form-busqueda', texto: 'Escribe {producto} y luego toca el botón Buscar.' },
@@ -304,7 +309,7 @@
       agregar: { selector: '#tf-agregar', permitir: '#tf-tallas', texto: 'Toca el botón morado, Agregar al carrito.' },
       irCarrito: { selector: '#tf-carrito', texto: 'Toca el carrito, arriba a la derecha.' },
       pagar: { selector: '#tf-pagar', texto: 'Toca el botón morado, Pagar.' },
-      confirmar: { selector: '#tf-revision', texto: 'Revisa tus datos y toca Confirmar compra.' }
+      confirmar: { selector: '#tf-confirmar', permitir: '#tf-revision', texto: 'Revisa tus datos y toca Confirmar compra.' }
     }[pasoId]),
     'mercadosur.cl': (pasoId) => ({
       buscar: { selector: '#ms-btn-menu', texto: 'Toca el botón Menú, arriba a la izquierda.' },
@@ -314,7 +319,7 @@
       agregar: { selector: '#ms-agregar', permitir: '#ms-tallas', texto: 'Toca el botón verde, Añadir.' },
       irCarrito: { selector: '#ms-carrito', texto: 'Toca Carrito, en la barra de abajo.' },
       pagar: { selector: '#ms-pagar', texto: 'Toca el botón verde, Ir a pagar.' },
-      confirmar: { selector: '#ms-revision', texto: 'Revisa tus datos y toca Continuar al pago.' }
+      confirmar: { selector: '#ms-confirmar', permitir: '#ms-revision', texto: 'Revisa tus datos y toca Continuar al pago.' }
     }[pasoId])
   });
 
@@ -463,12 +468,81 @@
     };
   }
 
+  /* ---------- Pantalla de inicio del teléfono (lanzador de apps) ---------- */
+
+  const DIBUJOS_APPS = {
+    tiendafacil: '<path d="M14 20h36l-4 32H18z" fill="#FFFFFF"/><path d="M24 22v-6a8 8 0 0 1 16 0v6" stroke="#FFFFFF" stroke-width="4" fill="none"/>',
+    mercadosur: '<path d="M10 16h8l6 26h24l6-18H22" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linejoin="round"/><circle cx="27" cy="50" r="4" fill="#FFFFFF"/><circle cx="45" cy="50" r="4" fill="#FFFFFF"/>',
+    correo: '<rect x="10" y="18" width="44" height="30" rx="4" fill="#FFFFFF"/><path d="M12 20l20 16 20-16" stroke="#374151" stroke-width="3" fill="none"/>',
+    banco: '<path d="M32 10l22 12H10z" fill="#FFFFFF"/><path d="M16 26v18M26 26v18M38 26v18M48 26v18" stroke="#FFFFFF" stroke-width="5"/><rect x="10" y="46" width="44" height="6" fill="#FFFFFF"/>'
+  };
+  const APPS = [
+    { id: 'tiendafacil', nombre: 'TiendaFácil', clase: 'app-tf', grupo: 'tiendas' },
+    { id: 'mercadosur', nombre: 'MercadoSur', clase: 'app-ms', grupo: 'tiendas' },
+    { id: 'correo', nombre: 'Correo', clase: 'app-correo', grupo: 'otras' },
+    { id: 'banco', nombre: 'Banco Ejemplo', clase: 'app-banco', grupo: 'otras' }
+  ];
+
+  function vistaIconoApp(app) {
+    return `<button type="button" id="app-${app.id}" class="icono-app" data-abrir-app="${app.id}">
+      <svg class="icono-app-dibujo ${app.clase}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${DIBUJOS_APPS[app.id]}</svg>
+      <span>${app.nombre}</span></button>`;
+  }
+
+  function montarInicio(contenedor, alCambiar, opciones) {
+    function alClic(evento) {
+      const icono = evento.target.closest('[data-abrir-app]');
+      if (icono && opciones.alAbrirApp) opciones.alAbrirApp(icono.dataset.abrirApp);
+    }
+    const grupo = (g) => APPS.filter((a) => a.grupo === g).map(vistaIconoApp).join('');
+    return {
+      id: 'inicio', nombre: 'Inicio', esTienda: false, esInicio: true,
+      iniciar() {
+        contenedor.className = 'pagina pagina-inicio';
+        contenedor.innerHTML = `<h1 class="inicio-titulo" tabindex="-1">Tus aplicaciones</h1>
+          <div id="inicio-tiendas" class="iconos-apps" role="group" aria-label="Tiendas">${grupo('tiendas')}</div>
+          <div class="iconos-apps" role="group" aria-label="Otras aplicaciones">${grupo('otras')}</div>`;
+        contenedor.addEventListener('click', alClic);
+        alCambiar(null);
+      },
+      estado: () => ({ pantalla: 'inicio' }),
+      url: () => 'https://inicio.telefono/',
+      cerrarOfertaFalsa() {},
+      destruir() { contenedor.removeEventListener('click', alClic); contenedor.innerHTML = ''; }
+    };
+  }
+
+  /* ---------- Banco Ejemplo (aquí el asistente se pausa y no mira) ---------- */
+
+  function montarBanco(contenedor, alCambiar) {
+    return {
+      id: 'banco', nombre: 'Banco Ejemplo', esTienda: false, esBanco: true,
+      iniciar() {
+        contenedor.className = 'pagina pagina-banco';
+        contenedor.innerHTML = `<div class="banco-cabecera">Banco Ejemplo</div>
+          <div class="banco-cuerpo"><h1 tabindex="-1">Bienvenida a tu banco (ficticio)</h1>
+          <form class="banco-form" aria-label="Ingreso al banco (ficticio)">
+            <label for="banco-clave">Clave del banco (no escribas tu clave real)</label>
+            <input id="banco-clave" type="password" autocomplete="off">
+            <button type="button" class="btn-banco">Ingresar</button>
+          </form></div>`;
+        alCambiar(null);
+      },
+      estado: () => ({ pantalla: 'banco' }),
+      url: () => 'https://banco-ejemplo.cl/ingreso',
+      cerrarOfertaFalsa() {},
+      destruir() { contenedor.innerHTML = ''; }
+    };
+  }
+
   const DEFINICIONES = { tiendafacil: tiendaFacil, mercadosur: mercadoSur };
 
-  /** Monta una demo. Llamar a .iniciar() después de guardar la referencia. */
-  function montar(idDemo, contenedor, alCambiar) {
-    if (idDemo === 'correo') return montarCorreo(contenedor, alCambiar);
-    return montarTienda(DEFINICIONES[idDemo], contenedor, alCambiar);
+  /** Monta una app del teléfono. Llamar a .iniciar() después de guardar la referencia. */
+  function montar(idApp, contenedor, alCambiar, opciones) {
+    if (idApp === 'inicio') return montarInicio(contenedor, alCambiar, opciones || {});
+    if (idApp === 'correo') return montarCorreo(contenedor, alCambiar);
+    if (idApp === 'banco') return montarBanco(contenedor, alCambiar);
+    return montarTienda(DEFINICIONES[idApp], contenedor, alCambiar);
   }
 
   window.PasoTiendas = Object.freeze({ montar, MAPEADORES, DATOS_FICTICIOS });

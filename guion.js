@@ -15,6 +15,12 @@
 (function () {
   const GUION = Object.freeze([
     {
+      id: 'abrirTienda',
+      texto: 'Toca el ícono de la tienda donde quieres comprar.',
+      explicacion: 'En la pantalla del teléfono hay dibujos con nombres. Toca TiendaFácil o MercadoSur.',
+      accionEsperada: 'abrir-tienda'
+    },
+    {
       id: 'buscar',
       texto: 'Busca el lugar para escribir lo que quieres comprar.',
       explicacion: 'Es una caja blanca. Ahí se escribe el nombre de lo que buscas.',

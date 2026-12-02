@@ -1,19 +1,19 @@
 /*
- * styles.css — Paso a Paso
+ * styles.css — Paso a Paso (app móvil)
  * Paleta del equipo (contraste verificado ≥ 4.5:1):
- *   Fondo #FAF7F0 / texto #1F1F1F ............ 15.9:1
+ *   Fondo #FAF7F0 / texto #1F1F1F ............ 15.4:1
  *   Asistente #1E3A8A con blanco ............. 10.4:1
  *   Alerta #B45309 con blanco ................  5.0:1
- *   Ámbar #FCD34D con #1F1F1F ................ 11.6:1
+ *   Ámbar #FCD34D con #1F1F1F ................ 11.4:1
  *   TiendaFácil morado #6B21A8 con blanco ....  8.7:1
  *   MercadoSur verde #15803D con blanco ......  5.0:1
+ *   Banco #0F766E con blanco .................  5.5:1
  *   Texto secundario #4B5563 sobre blanco ....  7.6:1
  */
 :root {
   --fondo: #FAF7F0;
   --texto: #1F1F1F;
   --asistente: #1E3A8A;
-  --asistente-claro: #E8EDF8;
   --alerta: #B45309;
   --ambar: #FCD34D;
   --blanco: #FFFFFF;
@@ -25,19 +25,22 @@
   --ms-verde-oscuro: #14532D;
   --ms-fondo: #F1F8F3;
   --radio: 12px;
+  --toque-asistente: 56px; /* objetivos táctiles mínimos */
   font-size: 125%; /* 20px de base */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body { margin: 0; }
+html, body { margin: 0; height: 100%; }
 
 body {
-  background: var(--fondo);
+  background: #D6D3CB;
   color: var(--texto);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
 }
 
 [hidden] { display: none !important; }
@@ -57,57 +60,107 @@ body {
 button, input { font: inherit; }
 
 button {
-  min-height: 48px;
-  min-width: 48px;
+  min-height: var(--toque-asistente);
+  min-width: var(--toque-asistente);
   border-radius: var(--radio);
   cursor: pointer;
+  touch-action: manipulation; /* sin zoom por doble toque */
 }
 
-h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.75rem; }
-h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
+h1 { font-size: 1.4rem; line-height: 1.25; margin: 0 0 0.75rem; }
+h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 
-/* ---------- Franja de prototipo ---------- */
+/* ---------- Marco del teléfono ---------- */
+/* En laptop: marco centrado de 390px. En el celular: pantalla completa, sin marco. */
+.marco-telefono {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0.5rem;
+}
+.telefono {
+  position: relative;
+  width: 412px; /* mismo ancho que un Pixel 7 */
+  height: min(844px, calc(100vh - 1rem));
+  background: var(--fondo);
+  border: 10px solid #111;
+  border-radius: 44px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+}
+@media (max-width: 500px), (display-mode: standalone) {
+  body { background: var(--fondo); }
+  .marco-telefono { display: block; padding: 0; height: 100%; }
+  .telefono {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* Barra de estado: respeta la muesca (safe area) */
+.barra-estado {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: calc(0.25rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right)) 0.25rem calc(0.75rem + env(safe-area-inset-left));
+  background: var(--texto); color: var(--blanco);
+  font-size: 0.7rem; font-weight: 700;
+}
 .franja {
-  background: var(--ambar);
-  color: var(--texto);
-  font-weight: 700;
-  text-align: center;
-  padding: 0.25rem 1rem;
-  font-size: 0.9rem;
+  flex: 1; text-align: center; font-size: 0.65rem;
+  background: var(--ambar); color: var(--texto);
+  border-radius: 999px; padding: 0 0.5rem;
+}
+
+/* Área de la pantalla donde se ven las apps, la burbuja y la hoja */
+.contenido {
+  --alto-hoja: 0px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Barra de navegación del teléfono: solo toques, encima de la barra del sistema */
+.barra-navegacion {
+  display: flex; justify-content: space-around; gap: 0.5rem;
+  background: var(--texto);
+  padding: 0.4rem calc(0.75rem + env(safe-area-inset-right)) calc(0.4rem + env(safe-area-inset-bottom)) calc(0.75rem + env(safe-area-inset-left));
+}
+.btn-nav {
+  flex: 1; background: #374151; color: var(--blanco);
+  border: 0; font-weight: 700; font-size: 0.95rem;
 }
 
 /* ---------- Botones comunes ---------- */
 .btn-asistente, .btn-secundario, .btn-alerta, .btn-control {
   border: 3px solid var(--asistente);
-  padding: 0.5rem 1rem;
+  padding: 0.4rem 1rem;
   font-weight: 700;
 }
 .btn-asistente { background: var(--asistente); color: var(--blanco); }
 .btn-secundario { background: var(--blanco); color: var(--asistente); }
-.btn-control { background: var(--blanco); color: var(--texto); border-color: var(--borde); font-size: 0.85rem; }
+.btn-control { background: var(--blanco); color: var(--texto); border-color: var(--borde); font-size: 0.9rem; }
 .btn-control[aria-pressed="true"] { background: var(--texto); color: var(--blanco); border-color: var(--texto); }
 .btn-pequeno { font-size: 0.8rem; }
-.btn-alerta { background: var(--blanco); color: var(--texto); border-color: var(--blanco); font-size: 1.1rem; }
+.btn-alerta { background: var(--blanco); color: var(--texto); border-color: var(--blanco); font-size: 1.05rem; width: 100%; }
 .btn-enorme { font-size: 1.5rem; min-height: 80px; width: 100%; }
 .btn-grande { font-size: 1.1rem; min-height: 56px; padding: 0.5rem 1.5rem; }
 
 /* ---------- Incorporación (pantalla 0) ---------- */
-.incorporacion {
-  min-height: calc(100vh - 2rem);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-}
-.telefono {
-  width: min(420px, 100%);
-  background: var(--blanco);
-  border: 3px solid var(--texto);
-  border-radius: 28px;
-  overflow: hidden;
-}
+.incorporacion { flex: 1; display: flex; flex-direction: column; overflow: auto; }
+.chat { flex: 1; display: flex; flex-direction: column; background: #EFEAE2; }
 .chat-cabecera {
   display: flex; align-items: center; gap: 0.75rem;
-  background: #075E54; /* verde oscuro genérico de chat, con blanco 7.5:1 */
+  background: #075E54; /* verde oscuro genérico de chat, con blanco 7.7:1 */
   color: var(--blanco);
   padding: 0.75rem 1rem;
 }
@@ -117,7 +170,7 @@ h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
   display: grid; place-items: center; font-weight: 700;
 }
 .chat-contacto { font-size: 1.1rem; margin: 0; }
-.chat-cuerpo { background: #EFEAE2; padding: 1rem; display: grid; gap: 0.75rem; }
+.chat-cuerpo { padding: 1rem; display: grid; gap: 0.75rem; align-content: start; }
 .chat-burbuja {
   background: var(--blanco); margin: 0; padding: 0.75rem 1rem;
   border-radius: 0 16px 16px 16px; font-size: 1.1rem;
@@ -127,101 +180,79 @@ h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
   border: 0; font-size: 1.3rem; font-weight: 700;
   min-height: 80px; text-decoration: underline;
 }
-.inc-listo { padding: 1.5rem; display: grid; gap: 1rem; text-align: center; }
+.inc-listo { flex: 1; padding: 1.5rem; display: grid; gap: 1rem; align-content: center; text-align: center; }
 .nota-simulado { color: var(--gris); margin: 0; }
 
-/* ---------- Controles de la demo ---------- */
-.app { display: flex; flex-direction: column; min-height: calc(100vh - 2rem); }
-.controles {
-  display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem;
-  padding: 0.5rem 1rem; align-items: center;
-}
-.grupo-control { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.etiqueta-control { font-weight: 700; font-size: 0.9rem; }
-
-/* ---------- Escena: navegador simulado ---------- */
-.escena {
-  flex: 1;
-  display: flex; flex-direction: column;
-  padding: 0 1rem 1rem;
-  gap: 0.75rem;
-  min-height: 0;
-}
-.navegador {
-  position: relative;
-  flex: 1;
-  display: flex; flex-direction: column;
-  border: 3px solid var(--texto);
-  border-radius: var(--radio);
-  background: var(--blanco);
-  min-height: 420px;
-  max-height: 70vh;
-  overflow: hidden;
-}
-.barra-navegador {
-  display: flex; align-items: center; gap: 0.5rem;
-  background: #E5E7EB; padding: 0.5rem;
-  border-bottom: 2px solid var(--borde);
-}
-.puntos { display: flex; gap: 6px; }
-.puntos i { width: 12px; height: 12px; border-radius: 50%; background: var(--borde); display: block; }
+/* ---------- Pantalla de la app abierta ---------- */
+.pantalla-app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .url {
-  flex: 1; min-width: 0; min-height: 48px;
-  border: 2px solid var(--borde); border-radius: 999px;
-  padding: 0 1rem; background: var(--blanco); color: var(--texto);
-  font-size: 0.9rem;
+  border: 0; border-bottom: 1px solid #D1D5DB;
+  background: #F3F4F6; color: var(--gris);
+  font-size: 0.7rem; padding: 0.15rem 0.75rem;
 }
-.icono-extension {
-  display: flex; align-items: center; gap: 0.4rem;
-  background: var(--asistente); color: var(--blanco);
-  border: 0; padding: 0 0.75rem; font-weight: 700; font-size: 0.8rem;
-}
-.icono-extension.icono-pausa { background: var(--ambar); color: var(--texto); }
-.icono-extension:disabled { background: #D1D5DB; color: var(--texto); cursor: not-allowed; }
-.icono-pap {
-  width: 28px; height: 28px; border-radius: 50%;
-  background: var(--blanco); color: var(--asistente);
-  display: grid; place-items: center; font-weight: 900;
-}
-
 .pagina {
   flex: 1;
-  overflow: auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   position: relative;
-  padding-bottom: 7rem; /* espacio para el botón flotante */
+  /* espacio para la burbuja y para la hoja, así nada queda tapado */
+  padding-bottom: calc(var(--alto-hoja) + 6rem);
 }
 .pagina:focus { outline: none; }
 
-/* Botón flotante del asistente: siempre visible, anclado */
+/* ---------- Pantalla de inicio del teléfono ---------- */
+.pagina-inicio { background: var(--fondo); padding: 0.75rem 0.75rem; }
+.inicio-titulo { font-size: 1.15rem; margin-bottom: 0.5rem; }
+/* Íconos compactos (2x2): la hoja de bienvenida y la burbuja no los tapan */
+.iconos-apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; margin-bottom: 0.5rem; }
+.icono-app {
+  display: flex; align-items: center; gap: 0.4rem; text-align: left;
+  background: var(--blanco); color: var(--texto);
+  border: 2px solid #D1D5DB; border-radius: 16px;
+  padding: 0.4rem 0.35rem; font-weight: 700; font-size: 0.85rem; line-height: 1.2;
+}
+.icono-app-dibujo { flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px; padding: 4px; }
+.app-tf { background: var(--tf-morado); }
+.app-ms { background: var(--ms-verde); }
+.app-correo { background: #374151; }
+.app-banco { background: #0F766E; }
+
+/* ---------- Burbuja flotante (fija, no arrastrable) ---------- */
 .btn-ayuda {
-  position: absolute; right: 1rem; bottom: 1rem; z-index: 60;
-  display: flex; align-items: center; gap: 0.5rem;
-  min-height: 72px; min-width: 72px; padding: 0.5rem 1.25rem;
+  position: absolute; z-index: 55;
+  right: 0.75rem; bottom: 0.75rem;
+  display: flex; align-items: center; gap: 0.4rem;
+  min-height: 72px; min-width: 72px; padding: 0.4rem 1.1rem;
   background: var(--asistente); color: var(--blanco);
   border: 4px solid var(--blanco);
   border-radius: 999px;
-  font-size: 1.25rem; font-weight: 900; letter-spacing: 0.04em;
-  text-transform: uppercase;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  font-size: 1.1rem; font-weight: 900; letter-spacing: 0.04em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
 }
-.icono-ayuda { font-size: 1.6rem; }
-.btn-ayuda-inactivo {
-  background: #D1D5DB; color: var(--texto);
-  font-size: 0.9rem; text-transform: none; letter-spacing: 0;
-  cursor: not-allowed; max-width: calc(100% - 2rem);
-}
+.contenido:has(.ms-barra-inferior) .btn-ayuda { bottom: 5.25rem; }
+.contenido.hoja-abajo-abierta .btn-ayuda,
+.contenido.hoja-abajo-abierta:has(.ms-barra-inferior) .btn-ayuda { bottom: calc(var(--alto-hoja) + 0.75rem); }
+.btn-ayuda-pausa { background: var(--ambar); color: var(--texto); border-color: var(--texto); }
+.icono-ayuda { font-size: 1.5rem; }
 
-/* ---------- Tarjeta del asistente ---------- */
-.tarjeta {
-  position: relative; z-index: 60;
-  background: var(--asistente); color: var(--blanco);
-  border-radius: var(--radio);
-  padding: 1rem 1.25rem;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+/* ---------- Hoja inferior (bottom sheet) ---------- */
+.hoja {
+  position: absolute; z-index: 60;
+  left: 0; right: 0; bottom: 0;
+  max-height: 62%;
+  overflow-y: auto;
+  padding: 1rem 1rem 1.1rem;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.3);
 }
-.tarjeta-cabecera { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-.tarjeta-cabecera h2 { margin: 0; font-size: 1rem; }
-.progreso { flex: 1; font-size: 0.9rem; }
+/* Si el objetivo está abajo, la hoja sube */
+.hoja.hoja-arriba { top: 0; bottom: auto; border-radius: 0 0 22px 22px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); }
+
+.tarjeta { background: var(--asistente); color: var(--blanco); }
+.tarjeta-cabecera { display: flex; align-items: center; gap: 0.75rem; }
+.tarjeta-cabecera h2 { margin: 0; font-size: 0.95rem; }
+.progreso { flex: 1; font-size: 0.85rem; }
 .tarjeta-texto { font-size: 1.2rem; /* 24px */ font-weight: 700; margin: 0.5rem 0; }
 .aviso {
   background: var(--ambar); color: var(--texto);
@@ -230,14 +261,14 @@ h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
 }
 .explicacion {
   background: var(--blanco); color: var(--texto);
-  border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 1.1rem;
+  border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 1.05rem;
 }
 .tarjeta .btn-secundario { border-color: var(--blanco); }
 .tarjeta .btn-asistente { background: var(--blanco); color: var(--asistente); border-color: var(--blanco); }
 .tarjeta-pausa { background: var(--alerta); }
-.tarjeta-pausa .tarjeta-texto { font-size: 1.3rem; }
-.opciones, .tarjeta-acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
-.btn-opcion { font-size: 1.3rem; min-height: 64px; padding: 0.5rem 1.5rem; }
+.opciones, .tarjeta-acciones { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.5rem; }
+.tarjeta-acciones button { flex: 1; }
+.btn-opcion { font-size: 1.25rem; min-height: 64px; padding: 0.5rem 1.25rem; flex: 1 1 100%; }
 .escuchando {
   display: inline-flex; align-items: center; gap: 0.5rem;
   background: var(--ambar); color: var(--texto);
@@ -248,9 +279,9 @@ h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
   animation: latido 1s infinite;
 }
 
-/* ---------- Spotlight ---------- */
+/* ---------- Spotlight (dentro de la pantalla del teléfono) ---------- */
 .spotlight {
-  position: fixed; z-index: 50; pointer-events: none;
+  position: absolute; z-index: 50; pointer-events: none;
   border: 6px solid var(--asistente);
   border-radius: 14px;
   /* halo blanco para que el borde azul se vea sobre lo oscurecido */
@@ -261,145 +292,141 @@ h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
 
 @keyframes pulso {
   0%, 100% { outline: 0 solid transparent; }
-  50% { outline: 6px solid rgba(255, 255, 255, 0.9); outline-offset: 6px; }
+  50% { outline: 5px solid rgba(255, 255, 255, 0.9); outline-offset: 5px; }
 }
 @keyframes latido { 50% { opacity: 0.3; } }
 
 /* ---------- Modo escudo ---------- */
-.escudo {
-  position: relative; z-index: 60;
-  background: var(--alerta); color: var(--blanco);
-  border: 6px solid var(--ambar);
-  border-radius: var(--radio);
-  padding: 1rem 1.25rem;
-}
-.escudo h2 { font-size: 1.5rem; }
-.escudo-texto { font-size: 1.3rem; font-weight: 700; margin: 0 0 0.5rem; }
+.escudo { background: var(--alerta); color: var(--blanco); border-top: 6px solid var(--ambar); }
+.escudo.hoja-arriba { border-top: 0; border-bottom: 6px solid var(--ambar); }
+.escudo h2 { font-size: 1.35rem; }
+.escudo-texto { font-size: 1.2rem; font-weight: 700; margin: 0 0 0.5rem; }
 .escudo-bloqueo {
   background: var(--ambar); color: var(--texto);
   padding: 0.5rem 0.75rem; border-radius: 8px; font-weight: 700;
 }
-.reglas { font-size: 1.15rem; font-weight: 700; margin: 0.5rem 0 1rem; }
+.reglas { font-size: 1.05rem; font-weight: 700; margin: 0.5rem 0 0.75rem; padding-left: 1.4rem; }
 
-/* ---------- Métricas ---------- */
-.metricas-fondo {
-  position: fixed; inset: 0; z-index: 100;
+/* ---------- Modales (ajustes y métricas) ---------- */
+.capa-modal {
+  position: absolute; inset: 0; z-index: 100;
   background: rgba(0, 0, 0, 0.6);
-  display: grid; place-items: center; padding: 1rem;
+  display: grid; align-items: end;
 }
-.metricas {
+.panel-modal {
   background: var(--blanco); color: var(--texto);
-  border-radius: var(--radio); padding: 1.25rem;
-  width: min(720px, 100%); max-height: 90vh; overflow: auto;
+  border-radius: 22px 22px 0 0; padding: 1.1rem;
+  max-height: 92%; overflow: auto;
+  display: grid; gap: 0.75rem;
 }
-.metricas-lista { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.grupo-control { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.etiqueta-control { font-weight: 700; font-size: 0.9rem; width: 100%; }
+.metricas-lista { display: grid; grid-template-columns: 1fr; gap: 0 1rem; margin: 0; font-size: 0.9rem; }
 .metricas-lista dt { font-weight: 700; }
-.metricas-lista dd { margin: 0; }
+.metricas-lista dd { margin: 0 0 0.4rem; }
 .vista-ia {
   background: #F3F4F6; border: 2px solid var(--borde); border-radius: 8px;
-  padding: 0.75rem; font-size: 0.8rem; white-space: pre-wrap; max-height: 14rem; overflow: auto;
+  padding: 0.75rem; font-size: 0.7rem; white-space: pre-wrap; max-height: 12rem; overflow: auto; margin: 0;
 }
 .metricas-acciones { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 
-/* ---------- Elementos comunes de las tiendas ---------- */
-.img-zapatilla { width: 100%; max-width: 160px; height: auto; display: block; }
-.resultados { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; }
+/* ---------- Elementos comunes de las tiendas (diseño de 390px) ---------- */
+.img-zapatilla { width: 100%; max-width: 140px; height: auto; display: block; }
+.resultados { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
 .nombre-producto { display: block; font-weight: 700; }
 .precio { display: block; font-size: 1.1rem; }
-.precio-grande { font-size: 1.4rem; font-weight: 700; margin: 0.25rem 0; }
-.ficha { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 1.5rem; align-items: start; }
-.ficha .img-zapatilla { max-width: 220px; }
-.subtitulo { font-size: 1.05rem; margin: 0.75rem 0 0.5rem; }
-.tallas-botones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
-.talla { min-width: 56px; min-height: 56px; font-size: 1.1rem; font-weight: 700; background: var(--blanco); color: var(--texto); border: 3px solid var(--borde); }
+.precio-grande { font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0; }
+.ficha { display: grid; gap: 0.5rem; }
+.ficha .img-zapatilla { max-width: 200px; }
+.subtitulo { font-size: 1.05rem; margin: 0.5rem 0; }
+.tallas-botones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
+.talla { min-height: 56px; font-size: 1.15rem; font-weight: 700; background: var(--blanco); color: var(--texto); border: 3px solid var(--borde); }
 .talla[aria-pressed="true"] { background: var(--texto); color: var(--blanco); border-color: var(--texto); }
 .mensaje-tienda { min-height: 1.5em; font-weight: 700; }
 .lista-carrito { list-style: none; padding: 0; }
-.item-carrito { display: flex; align-items: center; gap: 1rem; border-bottom: 2px solid #E5E7EB; padding: 0.5rem 0; }
-.item-carrito .img-zapatilla { max-width: 80px; }
-.total { font-size: 1.15rem; }
-.form-pago { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem 1rem; margin-bottom: 1rem; }
-.campo { display: grid; gap: 0.25rem; }
+.item-carrito { display: flex; align-items: center; gap: 0.75rem; border-bottom: 2px solid #E5E7EB; padding: 0.5rem 0; }
+.item-carrito .img-zapatilla { max-width: 70px; }
+.total { font-size: 1.1rem; }
+.form-pago { display: grid; gap: 0.6rem; margin-bottom: 0.75rem; }
+.campo { display: grid; gap: 0.2rem; }
 .campo label { font-weight: 700; }
-.campo input, .ms-busqueda input, .tf-busqueda input {
-  min-height: 48px; padding: 0 0.75rem;
+.campo input, .ms-busqueda input, .tf-busqueda input, .banco-form input {
+  min-height: 56px; padding: 0 0.75rem; width: 100%;
   border: 2px solid var(--borde); border-radius: 8px;
-  background: var(--blanco); color: var(--texto);
+  background: var(--blanco); color: var(--texto); font-size: 1rem;
 }
 
-/* ---------- TiendaFácil (morado, buscador al centro, carrito a la derecha) ---------- */
+/* ---------- TiendaFácil (morado, buscador arriba al centro, carrito arriba a la derecha) ---------- */
 .tienda-tf { background: var(--blanco); }
 .tf-cabecera {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center;
-  background: var(--tf-fondo); padding: 0.75rem 1rem; border-bottom: 3px solid var(--tf-morado);
+  display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: center;
+  background: var(--tf-fondo); padding: 0.6rem 0.75rem; border-bottom: 3px solid var(--tf-morado);
 }
-.tf-logo { background: none; border: 0; color: var(--tf-morado); font-weight: 900; font-size: 1.2rem; }
-.tf-busqueda { display: flex; gap: 0.5rem; justify-self: center; width: min(520px, 100%); }
+.tf-logo { justify-self: start; background: none; border: 0; color: var(--tf-morado); font-weight: 900; font-size: 1.15rem; padding: 0 0.25rem; }
+.tf-busqueda { grid-column: 1 / -1; display: flex; gap: 0.5rem; }
 .tf-busqueda input { flex: 1; min-width: 0; }
-.tf-carrito { background: var(--blanco); color: var(--tf-morado); border: 3px solid var(--tf-morado); font-weight: 700; padding: 0 0.75rem; }
-.contador { background: var(--tf-morado); color: var(--blanco); border-radius: 999px; padding: 0 0.5rem; }
+.tf-carrito { background: var(--blanco); color: var(--tf-morado); border: 3px solid var(--tf-morado); font-weight: 700; padding: 0 0.6rem; }
+.contador { background: var(--tf-morado); color: var(--blanco); border-radius: 999px; padding: 0 0.45rem; }
 .btn-tf { background: var(--tf-morado); color: var(--blanco); border: 0; font-weight: 700; padding: 0 1rem; }
-.tf-cuerpo { padding: 1rem; }
-.tf-banner { background: var(--tf-fondo); border-radius: var(--radio); padding: 1rem; }
+.tf-cuerpo { padding: 0.9rem; }
+.tf-banner { background: var(--tf-fondo); border-radius: var(--radio); padding: 0.9rem; }
 .tf-producto {
-  width: 100%; display: grid; gap: 0.25rem; justify-items: start; text-align: left;
-  background: var(--blanco); color: var(--texto); border: 2px solid #D1D5DB; padding: 0.75rem;
+  width: 100%; display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 0.25rem 0.75rem; text-align: left;
+  background: var(--blanco); color: var(--texto); border: 2px solid #D1D5DB; padding: 0.6rem;
 }
+.tf-producto .img-zapatilla { grid-row: span 2; }
 .tf-pie { padding: 1rem; color: var(--gris); }
-/* Mensaje emergente FALSO (estafa simulada): estilo chillón genérico */
+/* Mensaje emergente FALSO (estafa simulada) */
 .oferta-falsa {
   background: #FDF2F8; color: #831843; border: 4px dashed #831843;
-  border-radius: var(--radio); padding: 1rem; margin-bottom: 1rem;
-  font-size: 1.1rem;
+  border-radius: var(--radio); padding: 0.9rem; margin-bottom: 1rem;
 }
-.oferta-titulo { font-size: 1.6rem; font-weight: 900; margin: 0; }
+.oferta-titulo { font-size: 1.5rem; font-weight: 900; margin: 0; }
 .btn-oferta { background: #831843; color: var(--blanco); border: 0; font-weight: 700; padding: 0 1rem; }
 
-/* ---------- MercadoSur (verde, menú lateral, carrito abajo) ---------- */
+/* ---------- MercadoSur (verde, menú lateral izquierdo, carrito abajo) ---------- */
 .tienda-ms { background: var(--ms-fondo); display: flex; flex-direction: column; }
-.ms-cabecera { display: flex; align-items: center; gap: 1rem; background: var(--ms-verde-oscuro); padding: 0.5rem 1rem; }
-.ms-btn-menu { background: var(--blanco); color: var(--ms-verde-oscuro); border: 0; font-weight: 700; padding: 0 1rem; }
-.ms-logo { background: none; border: 0; color: var(--blanco); font-weight: 900; font-size: 1.2rem; }
-.ms-cuerpo { display: flex; flex: 1; }
-.ms-menu { width: 280px; flex-shrink: 0; background: var(--blanco); border-right: 3px solid var(--ms-verde); padding: 1rem; display: grid; gap: 0.75rem; align-content: start; }
+.ms-cabecera { display: flex; align-items: center; gap: 0.75rem; background: var(--ms-verde-oscuro); padding: 0.5rem 0.75rem; }
+.ms-btn-menu { background: var(--blanco); color: var(--ms-verde-oscuro); border: 0; font-weight: 700; padding: 0 0.9rem; }
+.ms-logo { background: none; border: 0; color: var(--blanco); font-weight: 900; font-size: 1.15rem; }
+.ms-cuerpo { position: relative; flex: 1 0 auto; }
+/* Menú lateral que se abre desde la izquierda (con un toque, sin deslizar) */
+.ms-menu {
+  position: absolute; z-index: 5; top: 0; left: 0; min-height: 100%;
+  width: 85%; background: var(--blanco); border-right: 3px solid var(--ms-verde);
+  padding: 1rem; display: grid; gap: 0.75rem; align-content: start;
+  box-shadow: 6px 0 16px rgba(0, 0, 0, 0.25);
+}
 .ms-busqueda { display: grid; gap: 0.5rem; }
+.ms-busqueda label { font-weight: 700; }
 .ms-cerrar-menu { background: var(--blanco); color: var(--ms-verde-oscuro); border: 2px solid var(--ms-verde-oscuro); }
-.ms-contenido { flex: 1; padding: 1rem; min-width: 0; }
+.ms-contenido { padding: 0.9rem 0.9rem calc(var(--alto-hoja) + 2rem); min-width: 0; min-height: 22rem; }
 .btn-ms { background: var(--ms-verde); color: var(--blanco); border: 0; font-weight: 700; padding: 0 1rem; }
 .ms-producto {
   width: 100%; display: grid; gap: 0.25rem; justify-items: center; text-align: center;
-  background: var(--blanco); color: var(--texto); border: 3px solid var(--ms-verde); padding: 0.75rem;
+  background: var(--blanco); color: var(--texto); border: 3px solid var(--ms-verde); padding: 0.6rem;
 }
-.ficha-ms { display: block; }
 .ms-barra-inferior {
-  position: sticky; bottom: 0; display: flex; gap: 0.5rem;
-  background: var(--ms-verde-oscuro); padding: 0.5rem 1rem; margin-top: auto;
+  position: sticky; bottom: 0; z-index: 6; display: flex; gap: 0.5rem;
+  background: var(--ms-verde-oscuro); padding: 0.5rem 0.75rem;
 }
-.ms-barra-inferior button { background: var(--blanco); color: var(--ms-verde-oscuro); border: 0; font-weight: 700; padding: 0 1rem; }
-.tienda-ms { padding-bottom: 0; }
-.tienda-ms .ms-contenido { padding-bottom: 6rem; }
-.pe-pagina { padding: 1.5rem; background: #F3F4F6; min-height: 100%; }
+.ms-barra-inferior button { flex: 1; background: var(--blanco); color: var(--ms-verde-oscuro); border: 0; font-weight: 700; }
+/* En MercadoSur la barra inferior va pegada abajo: el relleno va dentro del contenido */
+.pagina.tienda-ms { padding-bottom: 0; }
+.pe-pagina { padding: 1.25rem; background: #F3F4F6; min-height: 100%; }
 .btn-pe { background: #374151; color: var(--blanco); border: 0; font-weight: 700; }
 
-/* ---------- Correo ---------- */
-.pagina-correo { padding: 1rem; }
+/* ---------- Correo y Banco ---------- */
+.pagina-correo { padding: 1rem; background: var(--blanco); }
 .correos { padding-left: 1.2rem; }
-
-/* ---------- Pantallas pequeñas ---------- */
-@media (max-width: 640px) {
-  .tf-cabecera { grid-template-columns: 1fr auto; }
-  .tf-busqueda { grid-column: 1 / -1; grid-row: 2; }
-  .ficha { grid-template-columns: 1fr; }
-  .ms-menu { width: 100%; border-right: 0; }
-  .ms-cuerpo { flex-direction: column; }
-  .btn-ayuda { font-size: 1rem; }
-  .navegador { max-height: none; }
-}
+.pagina-banco { background: #F0FDFA; }
+.banco-cabecera { background: #0F766E; color: var(--blanco); font-weight: 900; padding: 0.75rem 1rem; font-size: 1.1rem; }
+.banco-cuerpo { padding: 1rem; }
+.banco-form { display: grid; gap: 0.5rem; }
+.banco-form label { font-weight: 700; }
+.btn-banco { background: #0F766E; color: var(--blanco); border: 0; font-weight: 700; }
 
 /* ---------- Menos movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-
-/* En MercadoSur el botón sube para no tapar la barra inferior (carrito) */
-.navegador:has(.ms-barra-inferior) .btn-ayuda { bottom: 5.5rem; }

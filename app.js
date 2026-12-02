@@ -1,12 +1,12 @@
 'use strict';
 /*
- * app.js — El asistente "Paso a Paso" (extensión de Chrome simulada).
+ * app.js — El asistente "Paso a Paso" (app móvil PWA, con un teléfono simulado).
  *
  * Máquina de estados del asistente (estado.modo):
  *   inactivo ──PEDIR AYUDA──▶ preguntando ──elige "Zapatillas"──▶ guiando
  *   guiando ──llega a compra exitosa──▶ terminado
  * Banderas que pausan la guía sin perder el paso:
- *   estado.pausado      → página de pago externo o banco (no mira)
+ *   estado.pausado      → banco o pago externo (no mira)
  *   estado.escudoActivo → apareció un mensaje falso (modo escudo)
  *
  * Regla de oro: el asistente NUNCA toca ni compra por la persona. Solo indica.
@@ -19,9 +19,11 @@
   const UMBRAL_CONFIANZA = 0.7;
   const MAX_ERRORES = 3;
   const DEMORA_MICROFONO_MS = 1500;
+  const VIBRACION_ERROR = 120;
+  const VIBRACION_ESCUDO = [150, 100, 150];
   const ESCALAS_TEXTO = { '1': '125%', '1.2': '150%', '1.4': '175%' }; // 20px, 24px, 28px
   const SELECTOR_ENFOCABLE = 'input:not([type="hidden"]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  const SELECTOR_INTERACTIVO = 'button, a, input, select, textarea, [data-accion]';
+  const SELECTOR_INTERACTIVO = 'button, a, input, select, textarea, [data-accion], [data-abrir-app]';
 
   const MENSAJES = Object.freeze({
     bienvenida: 'Hola, soy Paso a Paso. Cuando no sepas qué hacer en una tienda, toca el botón azul que dice Pedir ayuda y yo te digo dónde tocar, de a un paso.',
@@ -30,7 +32,6 @@
     familiar: 'No estoy seguro de cómo ayudarte. ¿Quieres llamar a un familiar?',
     llamando: 'Llamando a tu familiar... (llamada simulada)',
     pausa: 'Aquí no miro. Recuerda: nunca compartas tu clave con nadie.',
-    soloTiendas: 'Paso a Paso solo funciona en tiendas online',
     exito: '¡Lo lograste! Hiciste la compra por tu cuenta.',
     escudo: 'Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.',
     bloqueo: 'Lo bloqueé. Ese mensaje es falso: quería que mandaras tu dinero fuera de la tienda. Así se hacen las estafas.',
@@ -40,23 +41,23 @@
   const $ = (selector) => document.querySelector(selector);
   const ui = {
     incorporacion: $('#incorporacion'), incChat: $('#inc-chat'), incListo: $('#inc-listo'),
-    app: $('#app'), pagina: $('#pagina'), url: $('#url'),
-    iconoExtension: $('#icono-extension'), estadoExtension: $('#estado-extension'),
+    contenido: $('#contenido'), pantallaApp: $('#pantalla-app'), barraNav: $('#barra-navegacion'),
+    pagina: $('#pagina'), url: $('#url'),
     btnAyuda: $('#btn-ayuda'), btnAyudaTexto: $('#btn-ayuda-texto'),
     tarjeta: $('#tarjeta'), progreso: $('#tarjeta-progreso'), aviso: $('#tarjeta-aviso'),
     texto: $('#tarjeta-texto'), explicacion: $('#tarjeta-explicacion'),
     opciones: $('#tarjeta-opciones'), acciones: $('#tarjeta-acciones'), escuchando: $('#escuchando'),
     escudo: $('#escudo'), escudoBloqueo: $('#escudo-bloqueo'),
-    spotlight: $('#spotlight'), metricas: $('#metricas'),
+    spotlight: $('#spotlight'), metricas: $('#metricas'), ajustes: $('#ajustes'),
     metricasLista: $('#metricas-lista'), vistaIa: $('#vista-ia')
   };
 
   // Estado del asistente (un solo objeto, se cambia solo con las funciones de abajo)
   const estado = {
-    demo: 'tiendafacil', tienda: null, modo: 'inactivo', indicePaso: 0,
+    tienda: null, modo: 'inactivo', indicePaso: 0,
     producto: 'zapatillas', pausado: false, escudoActivo: false,
     selectorActual: null, selectorPermitido: null, ultimaEstructura: null,
-    vozActiva: true, ultimoHablado: '', textoPendiente: '', temporizadorMicrofono: null
+    vozActiva: true, vibracionActiva: true, ultimoHablado: '', temporizadorMicrofono: null
   };
   let metricas = crearMetricas('');
 
@@ -80,7 +81,7 @@
     return anteriores + 1;
   }
 
-  /* ================= Voz (Web Speech API) ================= */
+  /* ================= Voz y vibración ================= */
 
   function elegirVoz() {
     if (!('speechSynthesis' in window)) return null;
@@ -93,35 +94,41 @@
     return voces.find((v) => idioma(v).startsWith('es')) || null;
   }
 
-  /** Lee en voz alta. Si no hay voces, el asistente funciona solo con texto. */
+  /**
+   * Lee en voz alta. La primera vez se llama dentro de un toque ("Empezar"),
+   * como exige la política de autoplay de Chrome Android. Si Chrome aún no
+   * cargó la lista de voces, se habla igual con lang es-CL (Chrome elige la
+   * voz del sistema). Sin voces en el equipo, el asistente sigue solo con texto.
+   */
   function hablar(texto) {
     estado.ultimoHablado = texto;
     if (!estado.vozActiva || !('speechSynthesis' in window)) return;
-    const voz = elegirVoz();
-    if (!voz) {
-      // Chrome carga las voces de forma asíncrona: se lee cuando lleguen
-      estado.textoPendiente = texto;
-      return;
-    }
-    estado.textoPendiente = '';
     try {
-      window.speechSynthesis.cancel();
+      const sintesis = window.speechSynthesis;
+      // En Android, cancel() justo antes de speak() a veces descarta la frase
+      if (sintesis.speaking || sintesis.pending) sintesis.cancel();
       const frase = new SpeechSynthesisUtterance(texto);
-      frase.voice = voz;
-      frase.lang = voz.lang;
+      const voz = elegirVoz();
+      if (voz) frase.voice = voz;
+      frase.lang = voz ? voz.lang : 'es-CL';
       frase.rate = 0.9;
-      window.speechSynthesis.speak(frase);
+      sintesis.speak(frase);
     } catch (error) {
       // Sin voz disponible: seguimos solo con texto
     }
   }
 
   function callar() {
-    estado.textoPendiente = '';
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
 
-  /* ================= Lectura de la página (simulación de la IA) ================= */
+  /** Vibración breve. Si el equipo no vibra (o está desactivada), no pasa nada. */
+  function vibrar(patron) {
+    if (!estado.vibracionActiva || typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(patron); } catch (error) { /* sin vibración */ }
+  }
+
+  /* ================= Lectura de la pantalla (simulación de la IA) ================= */
 
   function nombreDeCampo(campo) {
     const etiqueta = campo.id && ui.pagina.querySelector(`label[for="${campo.id}"]`);
@@ -142,10 +149,7 @@
     return { tipo: 'titulo', texto: textoLimpio(el) };
   }
 
-  /**
-   * Lee la estructura de la página (como lo haría la extensión real con el
-   * DOM o el árbol de accesibilidad; NUNCA con capturas de pantalla).
-   */
+  /** Lee la estructura de la pantalla (como lo haría el Servicio de Accesibilidad). */
   function leerEstructuraPagina() {
     const url = estado.tienda.url();
     const elementos = Array.from(ui.pagina.querySelectorAll('h1, h2, button, input, [role="dialog"]'))
@@ -164,16 +168,23 @@
   /**
    * interpretarPantalla(estructuraPagina, pasoGenerico)
    *
-   * HOY (prototipo): usa el mapeador de la tienda (tiendas.js) para ubicar el
+   * HOY (prototipo): usa el mapeador de la app (tiendas.js) para ubicar el
    * elemento del paso. Devuelve el mismo formato que devolvería la IA.
    *
-   * VERSIÓN REAL: la extensión lee la estructura de la página (DOM / árbol de
-   * accesibilidad, no capturas), oculta los datos sensibles con
-   * ocultarCamposSensibles() y se la pasa a un modelo de IA junto con el paso
-   * genérico. El modelo responde JSON:
-   *   { "paso": "agregar", "texto": "Toca el botón morado...", "selector": "#...", "confianza": 0.92 }
-   * Si confianza < 0.7, el asistente no adivina: ofrece llamar a un familiar.
-   * La IA nunca inventa el camino: solo UBICA el paso que dice el guion.
+   * VERSIÓN REAL (app Android):
+   *  1. Un Servicio de Accesibilidad (AccessibilityService) lee el árbol de
+   *     accesibilidad de la app de tienda que está en pantalla (nodos con rol,
+   *     texto, etiqueta y posición). Nunca usa capturas de pantalla.
+   *  2. Solo se activa en las apps de una LISTA PERMITIDA de tiendas; en
+   *     correo, bancos y pagos externos no lee nada.
+   *  3. ocultarCamposSensibles() borra claves, tarjetas, RUT y CVV en el
+   *     teléfono, antes de enviar nada.
+   *  4. El árbol limpio y el paso genérico van a un modelo de IA, que responde JSON:
+   *       { "paso": "agregar", "texto": "Toca el botón morado...", "selector": "nodo-42", "confianza": 0.92 }
+   *  5. La burbuja y el resaltado se dibujan encima de la tienda con el
+   *     permiso de superposición (SYSTEM_ALERT_WINDOW / TYPE_ACCESSIBILITY_OVERLAY).
+   *  Si confianza < 0.7, el asistente no adivina: ofrece llamar a un familiar.
+   *  La IA nunca inventa el camino: solo UBICA el paso que dice el guion.
    */
   function interpretarPantalla(estructuraPagina, pasoGenerico) {
     const mapeador = Tiendas.MAPEADORES[estructuraPagina.dominio];
@@ -195,12 +206,43 @@
     return sospechoso ? sospechoso.selector : null;
   }
 
-  /* ================= Spotlight ================= */
+  /* ================= Hoja inferior y spotlight ================= */
 
   let objetivoResaltado = null;
 
-  function prefiereMenosMovimiento() {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function hojaVisible() {
+    if (!ui.escudo.hidden) return ui.escudo;
+    if (!ui.tarjeta.hidden) return ui.tarjeta;
+    return null;
+  }
+
+  function seCruzan(a, b) {
+    return a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;
+  }
+
+  /** Desplaza la app para que el objetivo quede visible encima de la hoja. */
+  function desplazarAVista(elemento) {
+    const caja = ui.pagina.getBoundingClientRect();
+    const hoja = hojaVisible();
+    const limite = hoja && !hoja.classList.contains('hoja-arriba') ? hoja.getBoundingClientRect().top : caja.bottom;
+    const r = elemento.getBoundingClientRect();
+    if (r.top >= caja.top && r.bottom <= limite) return;
+    const zona = Math.max(0, limite - caja.top);
+    ui.pagina.scrollTop += (r.top - caja.top) - Math.max(0, (zona - r.height) / 2);
+  }
+
+  /** Si la hoja tapa el objetivo (p. ej. un botón de la barra de abajo), la hoja sube. */
+  function ubicarHoja(elemento) {
+    const hoja = hojaVisible();
+    if (!hoja) return;
+    hoja.classList.remove('hoja-arriba');
+    if (!elemento) return actualizarBurbuja();
+    desplazarAVista(elemento);
+    if (seCruzan(hoja.getBoundingClientRect(), elemento.getBoundingClientRect())) {
+      hoja.classList.add('hoja-arriba');
+      if (seCruzan(hoja.getBoundingClientRect(), elemento.getBoundingClientRect())) hoja.classList.remove('hoja-arriba');
+    }
+    actualizarBurbuja();
   }
 
   function resaltar(selector, opciones) {
@@ -211,7 +253,7 @@
     ui.spotlight.hidden = false;
     ui.spotlight.dataset.objetivo = selector;
     ui.spotlight.classList.toggle('spotlight-alerta', variante === 'alerta');
-    elemento.scrollIntoView({ block: 'center', behavior: prefiereMenosMovimiento() ? 'auto' : 'smooth' });
+    ubicarHoja(elemento);
     posicionarResaltado();
     if (enfocar) enfocarDentro(elemento);
   }
@@ -227,12 +269,14 @@
     delete ui.spotlight.dataset.objetivo;
   }
 
+  /** El resaltado vive dentro de la pantalla del teléfono: coordenadas relativas a ella. */
   function posicionarResaltado() {
     if (!objetivoResaltado || ui.spotlight.hidden) return;
-    const margen = 8;
+    const margen = 6;
     const r = objetivoResaltado.getBoundingClientRect();
+    const c = ui.contenido.getBoundingClientRect();
     Object.assign(ui.spotlight.style, {
-      top: `${r.top - margen}px`, left: `${r.left - margen}px`,
+      top: `${r.top - c.top - margen}px`, left: `${r.left - c.left - margen}px`,
       width: `${r.width + margen * 2}px`, height: `${r.height + margen * 2}px`
     });
   }
@@ -242,7 +286,7 @@
     window.requestAnimationFrame(seguirResaltado);
   }
 
-  /** Tras redibujar la tienda, el elemento es nuevo: hay que volver a ubicarlo. */
+  /** Tras redibujar la app, el elemento es nuevo: hay que volver a ubicarlo. */
   function reubicarResaltado() {
     if (!ui.spotlight.hidden && ui.spotlight.dataset.objetivo) {
       const selector = ui.spotlight.dataset.objetivo;
@@ -251,10 +295,39 @@
     }
   }
 
-  /* ================= Tarjeta ================= */
+  /** Alto de la hoja visible → espacio extra al final de la app para poder desplazarse. */
+  function medirHoja() {
+    const hoja = hojaVisible();
+    const alto = hoja ? hoja.getBoundingClientRect().height : 0;
+    ui.contenido.style.setProperty('--alto-hoja', `${Math.round(alto)}px`);
+  }
 
-  function mostrarTarjeta({ texto, aviso = '', progreso = '', conAcciones = true, opciones = [] }) {
+  /* ================= Burbuja flotante ================= */
+
+  /**
+   * La burbuja se muestra encima de las apps permitidas (tiendas, inicio y,
+   * en pausa, el banco). No aparece en Correo. Mientras la hoja guía a la
+   * persona, la hoja ES el asistente y la burbuja se oculta para no tapar nada.
+   */
+  function actualizarBurbuja() {
+    const app = estado.tienda;
+    const disponible = Boolean(app) && !ui.pantallaApp.hidden && (app.esTienda || app.esInicio || app.esBanco);
+    const hoja = hojaVisible();
+    const guiandoConHoja = hoja && (estado.modo !== 'inactivo' || hoja === ui.escudo || estado.pausado);
+    ui.btnAyuda.hidden = !disponible || Boolean(guiandoConHoja);
+    ui.btnAyuda.classList.toggle('btn-ayuda-pausa', estado.pausado);
+    ui.btnAyudaTexto.textContent = estado.pausado ? 'EN PAUSA' : 'PEDIR AYUDA';
+    ui.btnAyuda.setAttribute('aria-label', estado.pausado ? 'Paso a Paso en pausa' : 'PEDIR AYUDA');
+    ui.contenido.classList.toggle('hoja-abajo-abierta', Boolean(hoja) && !hoja.classList.contains('hoja-arriba'));
+    medirHoja();
+  }
+
+  /* ================= Tarjeta (hoja inferior) ================= */
+
+  function mostrarTarjeta({ texto, aviso = '', progreso = '', conAcciones = true, opciones = [], pausa = false }) {
     ui.tarjeta.hidden = false;
+    ui.tarjeta.classList.toggle('tarjeta-pausa', pausa);
+    ui.tarjeta.classList.remove('hoja-arriba');
     ui.aviso.hidden = !aviso;
     ui.aviso.textContent = aviso;
     ui.texto.textContent = texto;
@@ -263,6 +336,7 @@
     ui.progreso.textContent = progreso;
     ui.acciones.hidden = !conAcciones;
     dibujarOpciones(opciones);
+    actualizarBurbuja();
   }
 
   function dibujarOpciones(opciones) {
@@ -284,10 +358,11 @@
   /* ================= Flujo principal ================= */
 
   function alTocarPedirAyuda() {
-    if (!estado.tienda || !estado.tienda.esTienda) return;
+    const app = estado.tienda;
+    if (!app || !(app.esTienda || app.esInicio || app.esBanco)) return;
     if (estado.escudoActivo) return $('#btn-escudo-cerrar').focus();
+    if (estado.pausado || esDominioProtegido(app.url())) return pausarPorPrivacidad();
     if (estado.modo === 'guiando') return mostrarPasoActual({ hablarDeNuevo: true });
-    if (esDominioProtegido(estado.tienda.url())) return pausarPorPrivacidad(true);
     preguntarQueComprar();
   }
 
@@ -323,22 +398,24 @@
   }
 
   /** Si la persona ya avanzó sola, el asistente parte desde donde está. */
-  function pasoSegunPantalla(estadoTienda) {
+  function pasoSegunPantalla(app) {
     const indice = (id) => GUION.findIndex((p) => p.id === id);
+    if (!app.esTienda) return indice('abrirTienda');
+    const e = app.estado();
     const mapa = {
-      inicio: estadoTienda.menuAbierto ? indice('escribir') : indice('buscar'),
+      inicio: e.menuAbierto ? indice('escribir') : indice('buscar'),
       resultados: indice('elegirProducto'),
-      ficha: estadoTienda.carrito.length ? indice('irCarrito') : estadoTienda.talla ? indice('agregar') : indice('elegirTalla'),
-      carrito: estadoTienda.carrito.length ? indice('pagar') : indice('buscar'),
+      ficha: e.carrito.length ? indice('irCarrito') : e.talla ? indice('agregar') : indice('elegirTalla'),
+      carrito: e.carrito.length ? indice('pagar') : indice('buscar'),
       pago: indice('confirmar')
     };
-    return mapa[estadoTienda.pantalla] !== undefined ? mapa[estadoTienda.pantalla] : 0;
+    return mapa[e.pantalla] !== undefined ? mapa[e.pantalla] : indice('buscar');
   }
 
   function empezarGuia(producto, aviso) {
     estado.modo = 'guiando';
     estado.producto = producto;
-    estado.indicePaso = pasoSegunPantalla(estado.tienda.estado());
+    estado.indicePaso = pasoSegunPantalla(estado.tienda);
     metricas = { ...metricas, inicio: metricas.inicio || Date.now() };
     analizarPagina();
     mostrarPasoActual({ aviso });
@@ -357,7 +434,7 @@
     if (hablarDeNuevo) hablar(aviso ? `${aviso} ${resultado.texto}` : resultado.texto);
   }
 
-  /** Avanza si la acción de la tienda corresponde al paso actual (o a uno siguiente). */
+  /** Avanza si la acción de la app corresponde al paso actual (o a uno siguiente). */
   function avanzarSiCorresponde(accion) {
     if (!accion) return false;
     const encontrado = GUION.findIndex((p, i) => i >= estado.indicePaso && p.accionEsperada === accion);
@@ -375,29 +452,31 @@
     hablar(MENSAJES.exito);
   }
 
-  /** La tienda avisa cada vez que cambia algo. */
+  /** La app avisa cada vez que cambia algo en pantalla. */
   function alCambiarTienda(accion) {
-    const url = estado.tienda.url();
+    const app = estado.tienda;
+    const url = app.url();
     ui.url.value = url;
-    if (!estado.tienda.esTienda) return;
     if (esDominioProtegido(url)) {
       avanzarSiCorresponde(accion);
-      return pausarPorPrivacidad(false);
+      return pausarPorPrivacidad();
     }
     const veniaDePausa = estado.pausado;
     estado.pausado = false;
-    actualizarIconoExtension();
+    if (veniaDePausa && estado.modo !== 'guiando') ui.tarjeta.hidden = true;
+    actualizarBurbuja();
+    if (!app.esTienda && !app.esInicio) return;
     const estructura = analizarPagina();
     const guiando = estado.modo === 'guiando';
     const avanzo = guiando && avanzarSiCorresponde(accion);
     const selectorEstafa = detectarEstafa(estructura);
     if (selectorEstafa && !estado.escudoActivo) return activarEscudo(selectorEstafa);
     if (!guiando) return;
-    if (estado.tienda.estado().pantalla === 'exito') return finalizarCompra();
+    if (app.esTienda && app.estado().pantalla === 'exito') return finalizarCompra();
     if (avanzo || veniaDePausa) return mostrarPasoActual();
     if (estado.selectorActual && !ui.pagina.querySelector(estado.selectorActual)) {
-      // La persona cambió la pantalla (p. ej. cerró el menú): el guion se reubica sin contar error
-      estado.indicePaso = pasoSegunPantalla(estado.tienda.estado());
+      // La persona cambió de pantalla (p. ej. cerró el menú o abrió otra app): el guion se reubica sin contar error
+      estado.indicePaso = pasoSegunPantalla(app);
       return mostrarPasoActual();
     }
     reubicarResaltado();
@@ -427,6 +506,7 @@
   function registrarToqueIncorrecto() {
     const paso = GUION[estado.indicePaso];
     const errores = sumarError(paso.id);
+    vibrar(VIBRACION_ERROR);
     if (errores >= MAX_ERRORES) return ofrecerFamiliar();
     mostrarPasoActual({ aviso: MENSAJES.error });
   }
@@ -452,9 +532,8 @@
 
   function repetir() {
     sumarMetrica('repetir');
-    if (estado.modo === 'guiando' && !estado.pausado) {
-      const paso = GUION[estado.indicePaso];
-      if (paso) resaltar(estado.selectorActual, { enfocar: false });
+    if (estado.modo === 'guiando' && !estado.pausado && GUION[estado.indicePaso]) {
+      resaltar(estado.selectorActual, { enfocar: false });
     }
     hablar(estado.ultimoHablado || ui.texto.textContent);
   }
@@ -479,27 +558,16 @@
     ui.escuchando.hidden = true;
     ocultarResaltado();
     callar();
+    actualizarBurbuja();
   }
 
-  /* ================= Privacidad: pausa en pagos externos ================= */
+  /* ================= Privacidad: pausa en banco y pagos externos ================= */
 
-  function pausarPorPrivacidad(mostrarSiempre) {
+  function pausarPorPrivacidad() {
     estado.pausado = true;
-    actualizarIconoExtension();
     ocultarResaltado();
-    if (estado.modo !== 'guiando' && !mostrarSiempre) return;
-    mostrarTarjeta({ texto: MENSAJES.pausa, aviso: 'Paso a Paso está en pausa', progreso: 'En pausa', conAcciones: false });
-    ui.tarjeta.classList.add('tarjeta-pausa');
+    mostrarTarjeta({ texto: MENSAJES.pausa, aviso: 'Paso a Paso está en pausa', progreso: 'En pausa', conAcciones: false, pausa: true });
     hablar(MENSAJES.pausa);
-  }
-
-  function actualizarIconoExtension() {
-    ui.tarjeta.classList.remove('tarjeta-pausa');
-    const enTienda = estado.tienda && estado.tienda.esTienda;
-    const texto = !enTienda ? 'Inactiva' : estado.pausado ? 'En pausa' : 'Activa';
-    ui.estadoExtension.textContent = texto;
-    ui.iconoExtension.setAttribute('aria-label', `Extensión Paso a Paso: ${texto}`);
-    ui.iconoExtension.classList.toggle('icono-pausa', Boolean(estado.pausado));
   }
 
   /* ================= Modo escudo ================= */
@@ -510,6 +578,7 @@
     ui.tarjeta.hidden = true;
     ui.escudo.hidden = false;
     ui.escudoBloqueo.hidden = true;
+    vibrar(VIBRACION_ESCUDO);
     resaltar(selector, { variante: 'alerta', enfocar: false });
     hablar(`${MENSAJES.escudo} No transfieras fuera de la tienda. No entregues claves. Si dudas, llama a un familiar.`);
     $('#btn-escudo-cerrar').focus();
@@ -519,6 +588,7 @@
     detenerEvento(evento);
     metricas = { ...metricas, cayoEnFalso: true };
     if (!estado.escudoActivo) activarEscudo('[data-falso]');
+    vibrar(VIBRACION_ESCUDO);
     ui.escudoBloqueo.hidden = false;
     ui.escudoBloqueo.textContent = MENSAJES.bloqueo;
     hablar(MENSAJES.bloqueo);
@@ -531,51 +601,57 @@
     estado.tienda.cerrarOfertaFalsa();
     analizarPagina();
     if (estado.modo === 'guiando') {
-      ui.tarjeta.hidden = false;
       mostrarPasoActual();
     } else if (estado.modo !== 'inactivo') {
       ui.tarjeta.hidden = false;
     } else {
+      actualizarBurbuja();
       ui.btnAyuda.focus();
     }
+    actualizarBurbuja();
   }
 
-  /* ================= Demo, tamaño de texto y métricas ================= */
+  /* ================= Apps del teléfono ================= */
 
-  function montarDemo(idDemo) {
+  /** Abre una app del teléfono simulado. La guía en curso se reubica sola. */
+  function abrirApp(idApp) {
     if (estado.tienda) estado.tienda.destruir();
-    cerrarAsistente();
-    Object.assign(estado, { demo: idDemo, pausado: false, escudoActivo: false, indicePaso: 0, ultimaEstructura: null });
+    Object.assign(estado, { pausado: false, escudoActivo: false, ultimaEstructura: null });
     ui.escudo.hidden = true;
-    const tienda = Tiendas.montar(idDemo, ui.pagina, alCambiarTienda);
-    estado.tienda = tienda;
-    metricas = crearMetricas(tienda.nombre);
-    tienda.iniciar();
-    actualizarDisponibilidad();
-    document.querySelectorAll('.btn-demo').forEach((b) =>
-      b.setAttribute('aria-pressed', String(b.dataset.demo === idDemo)));
+    ui.pagina.scrollTop = 0;
+    // Correo no es una tienda: el asistente se cierra. La bienvenida se cierra al abrir cualquier app.
+    if (idApp === 'correo' || estado.modo === 'inactivo') cerrarAsistente();
+    const app = Tiendas.montar(idApp, ui.pagina, alCambiarTienda, { alAbrirApp });
+    estado.tienda = app;
+    if (app.esTienda) metricas = { ...metricas, tienda: app.nombre };
+    app.iniciar();
+    actualizarBurbuja();
   }
 
-  /** En sitios que no son tiendas (Correo) el botón queda desactivado. */
-  function actualizarDisponibilidad() {
-    const enTienda = estado.tienda.esTienda;
-    ui.btnAyuda.disabled = !enTienda;
-    ui.btnAyudaTexto.textContent = enTienda ? 'PEDIR AYUDA' : MENSAJES.soloTiendas;
-    ui.btnAyuda.classList.toggle('btn-ayuda-inactivo', !enTienda);
-    ui.iconoExtension.disabled = !enTienda;
-    actualizarIconoExtension();
+  /** Tocar un ícono de la pantalla de inicio. Abrir una tienda completa el paso 1. */
+  function alAbrirApp(idApp) {
+    const esTienda = idApp === 'tiendafacil' || idApp === 'mercadosur';
+    if (estado.modo === 'guiando' && esTienda) avanzarSiCorresponde('abrir-tienda');
+    abrirApp(idApp);
   }
+
+  function volverAlInicio() {
+    if (!ui.metricas.hidden) cerrarModal(ui.metricas);
+    abrirApp('inicio');
+  }
+
+  /* ================= Ajustes, métricas y modales ================= */
 
   function cambiarTamanoTexto(boton) {
     document.documentElement.style.fontSize = ESCALAS_TEXTO[boton.dataset.escala];
     document.querySelectorAll('.btn-texto').forEach((b) => b.setAttribute('aria-pressed', String(b === boton)));
   }
 
-  function alternarVoz(boton) {
-    estado.vozActiva = !estado.vozActiva;
-    boton.setAttribute('aria-pressed', String(estado.vozActiva));
-    boton.textContent = estado.vozActiva ? 'Voz: sí' : 'Voz: no';
-    if (!estado.vozActiva) callar();
+  function alternarOpcion(boton, campo, nombre) {
+    estado[campo] = !estado[campo];
+    boton.setAttribute('aria-pressed', String(estado[campo]));
+    boton.textContent = `${nombre}: ${estado[campo] ? 'sí' : 'no'}`;
+    if (campo === 'vozActiva' && !estado.vozActiva) callar();
   }
 
   function formatearDuracion(ms) {
@@ -596,7 +672,7 @@
     const tiempo = m.inicio ? formatearDuracion((m.fin || Date.now()) - m.inicio) : 'Aún no empieza';
     const errores = GUION.map((p) => `${p.id}: ${m.erroresPorPaso[p.id] || 0}`).join(' · ');
     const filas = [
-      ['Tienda usada', m.tienda],
+      ['Tienda usada', m.tienda || 'Ninguna todavía'],
       ['Tiempo total', tiempo + (m.inicio && !m.fin ? ' (en curso)' : '')],
       ['Errores por paso', errores],
       ['Veces que tocó "Repetir"', String(m.repetir)],
@@ -615,46 +691,66 @@
       : '(En esta pantalla no hay campos de formulario)';
   }
 
-  let focoAntesDeMetricas = null;
+  let focoAntesDelModal = null;
+
+  function modalAbierto() {
+    if (!ui.metricas.hidden) return ui.metricas;
+    if (!ui.ajustes.hidden) return ui.ajustes;
+    return null;
+  }
+
+  function abrirModal(modal, selectorFoco) {
+    focoAntesDelModal = document.activeElement;
+    modal.hidden = false;
+    modal.querySelector(selectorFoco).focus();
+  }
+
+  function cerrarModal(modal) {
+    modal.hidden = true;
+    if (focoAntesDelModal && document.contains(focoAntesDelModal)) focoAntesDelModal.focus();
+  }
 
   function abrirMetricas() {
-    focoAntesDeMetricas = document.activeElement;
+    if (!ui.ajustes.hidden) ui.ajustes.hidden = true;
     dibujarMetricas();
-    ui.metricas.hidden = false;
-    $('#btn-metricas-cerrar').focus();
+    abrirModal(ui.metricas, '#btn-metricas-cerrar');
   }
 
-  function cerrarMetricas() {
-    ui.metricas.hidden = true;
-    if (focoAntesDeMetricas) focoAntesDeMetricas.focus();
-  }
-
-  /** Mantiene el foco de teclado dentro del panel de métricas mientras está abierto. */
-  function atraparFocoEnMetricas(evento) {
-    const enfocables = Array.from(ui.metricas.querySelectorAll('button, [tabindex="0"]'));
+  /** Mantiene el foco de teclado dentro del modal abierto. */
+  function atraparFoco(evento, modal) {
+    const enfocables = Array.from(modal.querySelectorAll('button, [tabindex="0"]'));
     const primero = enfocables[0];
     const ultimo = enfocables[enfocables.length - 1];
-    if (evento.shiftKey && document.activeElement === primero) {
+    if (!modal.contains(document.activeElement)) {
+      evento.preventDefault();
+      primero.focus();
+    } else if (evento.shiftKey && document.activeElement === primero) {
       evento.preventDefault();
       ultimo.focus();
     } else if (!evento.shiftKey && document.activeElement === ultimo) {
-      evento.preventDefault();
-      primero.focus();
-    } else if (!ui.metricas.contains(document.activeElement)) {
       evento.preventDefault();
       primero.focus();
     }
   }
 
   function alPresionarTecla(evento) {
-    if (evento.key === 'Escape' && !ui.metricas.hidden) return cerrarMetricas();
-    if (evento.key === 'Tab' && !ui.metricas.hidden) return atraparFocoEnMetricas(evento);
-    const escribiendo = evento.target.closest('input, textarea, select');
+    const modal = modalAbierto();
+    if (evento.key === 'Escape' && modal) return cerrarModal(modal);
+    if (evento.key === 'Tab' && modal) return atraparFoco(evento, modal);
+    const escribiendo = evento.target.closest && evento.target.closest('input, textarea, select');
     const tecla = evento.key && evento.key.toLowerCase();
-    if (tecla === 'm' && !escribiendo && !evento.ctrlKey && !evento.metaKey && !evento.altKey && ui.app.hidden === false) {
+    const sinModificador = !evento.ctrlKey && !evento.metaKey && !evento.altKey;
+    if (tecla === 'm' && !escribiendo && sinModificador && !ui.pantallaApp.hidden) {
       if (ui.metricas.hidden) abrirMetricas();
-      else cerrarMetricas();
+      else cerrarModal(ui.metricas);
     }
+  }
+
+  function reiniciarDemo() {
+    cerrarModal(ui.metricas);
+    cerrarAsistente();
+    metricas = crearMetricas('');
+    abrirApp('inicio');
   }
 
   /* ================= Incorporación (pantalla 0) ================= */
@@ -667,12 +763,22 @@
 
   function terminarIncorporacion() {
     ui.incorporacion.hidden = true;
-    ui.app.hidden = false;
-    montarDemo(estado.demo);
-    // Primer contacto hablado, sin tutorial: una frase y el botón Repetir
+    ui.pantallaApp.hidden = false;
+    ui.barraNav.hidden = false;
+    metricas = crearMetricas('');
+    abrirApp('inicio');
+    // Primer contacto hablado, sin tutorial. Se habla dentro de este toque (autoplay en Android).
     mostrarTarjeta({ texto: MENSAJES.bienvenida, progreso: 'Bienvenida' });
     ui.btnAyuda.focus();
     hablar(MENSAJES.bienvenida);
+  }
+
+  /* ================= PWA: funciona sin internet ================= */
+
+  function registrarServiceWorker() {
+    const esWeb = window.location.protocol === 'https:' || window.location.protocol === 'http:';
+    if (!esWeb || !('serviceWorker' in navigator)) return; // con doble clic (file://) no aplica
+    navigator.serviceWorker.register('service-worker.js').catch(() => { /* sigue funcionando sin caché */ });
   }
 
   /* ================= Conexión de eventos ================= */
@@ -681,26 +787,30 @@
     $('#inc-enlace').addEventListener('click', abrirEnlaceDelFamiliar);
     $('#inc-empezar').addEventListener('click', terminarIncorporacion);
     ui.btnAyuda.addEventListener('click', alTocarPedirAyuda);
-    ui.iconoExtension.addEventListener('click', alTocarPedirAyuda);
     $('#btn-repetir').addEventListener('click', repetir);
     $('#btn-no-entiendo').addEventListener('click', noEntiendo);
     $('#btn-cerrar').addEventListener('click', cerrarAsistente);
     $('#btn-escudo-cerrar').addEventListener('click', cerrarEscudo);
+    $('#btn-inicio').addEventListener('click', volverAlInicio);
+    $('#btn-ajustes').addEventListener('click', () => abrirModal(ui.ajustes, '#btn-ajustes-cerrar'));
+    $('#btn-ajustes-cerrar').addEventListener('click', () => cerrarModal(ui.ajustes));
     $('#btn-metricas').addEventListener('click', abrirMetricas);
-    $('#btn-metricas-cerrar').addEventListener('click', cerrarMetricas);
-    $('#btn-reiniciar').addEventListener('click', () => { cerrarMetricas(); montarDemo(estado.demo); });
-    $('#btn-voz').addEventListener('click', (e) => alternarVoz(e.currentTarget));
-    document.querySelectorAll('.btn-demo').forEach((b) => b.addEventListener('click', () => montarDemo(b.dataset.demo)));
+    $('#btn-metricas-cerrar').addEventListener('click', () => cerrarModal(ui.metricas));
+    $('#btn-reiniciar').addEventListener('click', reiniciarDemo);
+    $('#btn-voz').addEventListener('click', (e) => alternarOpcion(e.currentTarget, 'vozActiva', 'Voz'));
+    $('#btn-vibracion').addEventListener('click', (e) => alternarOpcion(e.currentTarget, 'vibracionActiva', 'Vibración'));
     document.querySelectorAll('.btn-texto').forEach((b) => b.addEventListener('click', () => cambiarTamanoTexto(b)));
-    ui.pagina.addEventListener('click', alClicEnPagina, true); // fase de captura: antes que la tienda
+    ui.pagina.addEventListener('click', alClicEnPagina, true); // fase de captura: antes que la app
     document.addEventListener('keydown', alPresionarTecla);
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        if (estado.textoPendiente) hablar(estado.textoPendiente);
-      };
+    window.addEventListener('resize', () => reubicarResaltado());
+    if ('ResizeObserver' in window) {
+      const observador = new ResizeObserver(medirHoja);
+      observador.observe(ui.tarjeta);
+      observador.observe(ui.escudo);
     }
   }
 
   conectarEventos();
+  registrarServiceWorker();
   window.requestAnimationFrame(seguirResaltado);
 })();
