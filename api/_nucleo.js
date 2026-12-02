@@ -82,12 +82,38 @@ function armarMensaje(consulta) {
     role: 'user',
     content: [
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: consulta.imagen } },
-      {
-        type: 'text',
-        text: JSON.stringify({ peticion: consulta.peticion, objetivo: consulta.objetivo, modo: consulta.modo, elementos: consulta.elementos })
-      }
+      { type: 'text', text: textoDeContexto(consulta) }
     ]
   }];
 }
 
-module.exports = { SISTEMA, validarConsulta, extraerJson, validarRespuesta, armarMensaje };
+/** Esquema JSON de la respuesta (lo usa Gemini para forzar la forma de la salida). */
+const NULO = { type: 'null' };
+const ESQUEMA_RESPUESTA = Object.freeze({
+  type: 'object',
+  properties: {
+    paso: { type: 'string', enum: PASOS },
+    texto: { type: 'string', description: 'UNA frase de máximo 15 palabras' },
+    elementoId: { anyOf: [{ type: 'string' }, NULO] },
+    confianza: { type: 'number', minimum: 0, maximum: 1 },
+    tipoMensaje: { type: 'string', enum: TIPOS },
+    caja: {
+      anyOf: [{
+        type: 'object',
+        properties: {
+          x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 },
+          ancho: { type: 'number', minimum: 0, maximum: 1 }, alto: { type: 'number', minimum: 0, maximum: 1 }
+        },
+        required: ['x', 'y', 'ancho', 'alto']
+      }, NULO]
+    }
+  },
+  required: ['paso', 'texto', 'elementoId', 'confianza', 'tipoMensaje', 'caja']
+});
+
+/** Texto de contexto para el modelo (sin datos de la persona): lista de elementos y lo que pidió. */
+function textoDeContexto(consulta) {
+  return JSON.stringify({ peticion: consulta.peticion, objetivo: consulta.objetivo, modo: consulta.modo, elementos: consulta.elementos });
+}
+
+module.exports = { SISTEMA, ESQUEMA_RESPUESTA, validarConsulta, extraerJson, validarRespuesta, armarMensaje, textoDeContexto };

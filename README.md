@@ -1,6 +1,6 @@
 # Paso a Paso
 
-> Prototipo de hackathon · datos ficticios · IA real (con respaldo local)
+> Prototipo de hackathon · datos ficticios · IA real con Google Gemini (y respaldo local)
 
 **Paso a Paso** es una **app móvil** (PWA instalable) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
 
@@ -62,36 +62,51 @@ La franja superior dice **"IA real"** o **"IA de respaldo"** según de dónde vi
 
 ## Publicar en Vercel con IA real (lo que tienes que hacer tú)
 
-La app es estática (está en la raíz) y la IA vive en la función serverless **`/api/ayuda.js`**, en el **mismo dominio**. La clave **nunca** está en el repositorio ni en el front-end.
+La app es estática (está en la raíz) y la IA vive en la función serverless **`/api/ayuda.js`**, en el **mismo dominio**. Por defecto usa **Google Gemini** (`gemini-3.8-flash`, el Flash estable más reciente con visión). La clave **nunca** está en el repositorio ni en el front-end.
 
-1. **Crea la clave de Anthropic.** En <https://console.anthropic.com>, carga saldo en **Billing**, ve a **API Keys** y elige **Create Key**. Copia la clave y no la pegues en ningún archivo. En **Limits**, ponle un **límite de gasto mensual** bajo (por ejemplo US$5).
+1. **Crea la clave de Gemini.** En <https://aistudio.google.com>, entra con tu cuenta de Google, toca **Get API key → Create API key**, elige o crea un proyecto de Google Cloud y copia la clave. Empieza con `AIza…`. No la pegues en ningún archivo.
 2. **Entra a <https://vercel.com>** con **Continue with GitHub**, usando la cuenta dueña de `Sxnr/hackaton`.
-3. Elige **Add New… → Project**. Busca **hackaton** y elige **Import**. Si no aparece, toca **Adjust GitHub App Permissions** y dale acceso al repositorio.
+3. Elige **Add New… → Project**, busca **hackaton** y toca **Import**. Si el proyecto ya existe, salta al paso 5.
 4. En **Configure Project**:
    - **Framework Preset:** **Other**.
    - **Root Directory:** `./`.
-   - **Build Command:** déjalo vacío (no hay compilación).
-   - **Output Directory:** déjalo vacío o en `.`.
-5. Abre **Environment Variables** y agrega:
-   - `ANTHROPIC_API_KEY` = tu clave. Marca **Production** y **Preview**.
-   - (opcional) `MODELO_IA` = `claude-haiku-5-5`.
-6. Toca **Deploy**. En uno o dos minutos te da la URL, por ejemplo `https://hackaton-sxnr.vercel.app`.
-7. **Comprueba:** abre esa URL en el celular, entra a TiendaFácil, toca AYUDA y revisa que la franja diga **"IA real"**.
+   - **Build Command:** vacío.
+   - **Output Directory:** vacío.
+5. Ve a **Settings → Environment Variables** (o al panel **Environment Variables** al importar) y agrega:
+   - `GEMINI_API_KEY` = tu clave. Marca **Production** y **Preview**.
+   - (opcional) `MODELO_IA` = otro modelo de Gemini, por ejemplo `gemini-3.6-flash`.
+   - (opcional) `PROVEEDOR_IA` = `anthropic` para usar Claude. En ese caso agrega también `ANTHROPIC_API_KEY`, y el modelo por defecto será `claude-haiku-5-5`.
+6. **Deploy.** Si el proyecto ya estaba publicado, ve a **Deployments → ⋯ (el último) → Redeploy**. Las variables nuevas solo se aplican en un deploy nuevo.
+7. **Comprueba:** abre la URL en el celular, entra a TiendaFácil, toca AYUDA y revisa que la franja diga **"IA real"**.
 
-Desde ahí, **cada push a `main` se publica solo**. Las ramas y los pull requests reciben una URL de prueba (*Preview*).
+Desde ahí, **cada push a `main` se publica solo**. Si la IA no responde, la app usa el respaldo local sin que se note. Para ver qué pasó, revisa **Deployments → (el último) → Functions → /api/ayuda → Logs**. La función no registra imágenes ni datos de la persona.
 
-- **Si agregas o cambias la clave después:** en el proyecto, entra a **Settings → Environment Variables**, edítala y luego ve a **Deployments → ⋯ → Redeploy**. Las variables nuevas solo se aplican en un deploy nuevo.
-- **Si la IA no responde:** la app usa el respaldo local sin que se note. Para ver qué pasó, abre en Vercel **Deployments → (el último) → Functions → /api/ayuda → Logs**. La función no registra imágenes ni datos de la persona.
+> **Gasto:** en Google Cloud, ponle a la clave un **tope de cuota o un presupuesto con alerta** (*Billing → Budgets & alerts*). Así, si alguien abusara de la función, el gasto queda acotado. El límite por IP de la función es básico.
+
+> **Privacidad de Gemini:** en el **nivel gratuito**, Google puede usar lo que se envía (capturas y respuestas) para mejorar sus productos, y lo pueden leer revisores humanos. Para producción se usa el **nivel pagado** (activa la facturación en el proyecto de Google Cloud de la clave). En el nivel pagado, Google no usa los datos para mejorar sus productos. Igual, la app tapa los datos sensibles y personales antes de enviar la captura, y el modelo tiene la instrucción de ignorarlos.
+
+### Cómo se llama a Gemini
+
+- Se usa la API REST `generateContent`: `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`. La clave va en el header `x-goog-api-key`, nunca en la URL.
+- La captura viaja como `inlineData` (`image/jpeg`, base64) junto al texto con la lista de elementos y lo que pidió la persona. La instrucción de sistema actual va en `systemInstruction`.
+- La salida se pide como JSON (`responseMimeType: "application/json"`) con nuestro esquema en `responseJsonSchema`, y temperatura 0.2. Si el modelo no acepta el esquema, la función reintenta una vez sin él. Según Google, los Flash más nuevos ignoran la temperatura.
+- Tiene un **tope de 6 s**. Si no responde a tiempo, se bloquea por seguridad o devuelve algo inválido, la función contesta `{"error":"respaldo"}`.
+- El modelo por defecto está en una sola constante, `MODELO_GEMINI`, en `api/_proveedores.js`.
 
 ### Costo aproximado por consulta
 
 Una captura de 720px de ancho equivale a unos **1.300 tokens de imagen**. En total son cerca de **2.000 a 2.500 tokens de entrada** y **200 a 400 de salida**.
 
-Con Claude Haiku 5.5 (US$0,10 por millón de entrada y US$0,50 por millón de salida), cada ayuda cuesta **cerca de US$0,0004**, menos de medio peso chileno. Mil ayudas cuestan unos US$0,40. El plan gratis Hobby de Vercel alcanza de sobra para una demo.
+El costo depende del proveedor:
+
+- **Gemini Flash:** hay un nivel gratuito con cuota limitada. En el nivel pagado cuesta fracciones de centavo de dólar por consulta; revisa los precios vigentes en <https://aistudio.google.com/pricing>.
+- **Claude Haiku 5.5:** cuesta US$0,10 por millón de tokens de entrada y US$0,50 por millón de salida, cerca de **US$0,0004 por ayuda**.
+
+El plan gratis Hobby de Vercel alcanza de sobra para una demo.
 
 ### Qué protege la función (`api/ayuda.js`)
 
-- La clave se lee **solo** de `process.env.ANTHROPIC_API_KEY`. `.gitignore` excluye `.env*` y `.vercel`.
+- Las claves se leen **solo** de las variables de entorno de Vercel: `GEMINI_API_KEY`, o `ANTHROPIC_API_KEY` si `PROVEEDOR_IA=anthropic`. `.gitignore` excluye `.env*` y `.vercel`.
 - No registra ni guarda la imagen.
 - Rechaza cuerpos de **más de 4 MB**, leyendo por partes.
 - Solo acepta solicitudes **del mismo sitio**: `Origin` del mismo dominio o `Sec-Fetch-Site: same-origin`. No hay CORS abierto, y una llamada sin origen (por ejemplo, desde curl) se rechaza.
@@ -175,7 +190,7 @@ Están en **Ajustes → Métricas** o con la tecla **M**.
 | `captura.js` | Captura interna DOM → SVG → canvas → JPEG, con los datos tapados, y su borrado |
 | `ia.js` | Llamada a `/api/ayuda` con límite de 6 s y validación |
 | `config.js` | Ruta de la IA (`/api/ayuda`), sin secretos |
-| `api/ayuda.js`, `api/_nucleo.js` | Función serverless de Vercel: llama al modelo y devuelve solo el JSON |
+| `api/ayuda.js`, `api/_nucleo.js`, `api/_proveedores.js` | Función serverless de Vercel: llama a Gemini (o Claude, con `PROVEEDOR_IA`) y devuelve solo el JSON |
 | `api/compartir.js`, `vercel.json` | Respaldo de "Compartir" y headers del service worker y del manifest |
 | `capturas-reales/` | 6 capturas reales de Mercado Libre (datos personales difuminados) y su `guion.json` de respaldo |
 | `guion.js` | Pasos genéricos de compra |
