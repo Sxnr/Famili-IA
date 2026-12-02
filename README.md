@@ -104,15 +104,23 @@ El Worker de Cloudflare anterior quedó como alternativa en `futuro/cloudflare-w
 
 ## Modo "Tienda real (prueba)"
 
-Es el **tercer ícono** del inicio. Muestra capturas de una app de tienda real, a pantalla completa dentro del teléfono, con el rótulo *"Captura real de una app de tienda · usada para prueba"* y el botón AYUDA encima.
+Es el **tercer ícono** del inicio. Usa **6 capturas reales de la app de Mercado Libre**, con los datos personales difuminados. Cada una se muestra a pantalla completa dentro del teléfono, con el rótulo *"Capturas reales de Mercado Libre · usadas para prueba · datos personales ocultos"* y el botón AYUDA encima.
 
-- **Las imágenes** van en `capturas-reales/`: `01-inicio.jpg`, `02-buscar.jpg`, `03-resultados.jpg`, `04-producto.jpg`, `05-talla.jpg`, `06-carrito.jpg` y `07-pago.jpg`. Ahora hay placeholders grises. **Reemplázalos por tus capturas con el mismo nombre.**
-- **Al tocar AYUDA**, la app envía **esa** imagen a `/api/ayuda`, sin lista de elementos. El modelo devuelve una **caja** `{x, y, ancho, alto}` en proporciones 0–1, y la app la resalta, dibuja **una** burbuja y la lee en voz alta.
-- **La zona resaltada se vuelve tocable:** al tocarla, pasa a la siguiente captura. Tocar fuera sigue las reglas de "Esa no era".
-- **Respaldo sin IA:** `capturas-reales/guion.json` guarda, por captura, la caja y el texto. **Si cambias las imágenes, ajusta ahí las cajas.** Con `node scripts/generar-placeholders.js` se regeneran los placeholders a partir del guion.
-- **En `07-pago`**, AYUDA no envía nada: *"Cuidado. Aquí no miro. Recuerda: nunca compartas tu clave con nadie."*
+| Captura | Qué se pide (respaldo) |
+|---|---|
+| `01-inicio.jpg` | Tocar la barra de búsqueda y escribir zapatillas |
+| `02-resultados.jpg` | Tocar una zapatilla |
+| `03-producto.jpg` | Bajar la pantalla para elegir la talla; tiene el botón **Mover por mí** (`boton_mover_por_mi`) |
+| `04-talla.jpg` | Tocar **Agregar al carrito** |
+| `05-carrito.jpg` | Tocar **Continuar** |
+| `06-pago.jpg` | **No se envía a la IA** (`no_enviar_a_ia`). El botón queda **EN PAUSA** (`pausa_pago`) y se muestra el aviso de cuidado |
+
+- **Al tocar AYUDA**, la app envía **esa** captura a `/api/ayuda`, sin lista de elementos. El modelo devuelve una **caja** `{x, y, ancho, alto}` en proporciones 0–1, y la app la resalta, dibuja **una** burbuja y la lee en voz alta.
+- **La zona resaltada se vuelve tocable:** al tocarla, pasa a la siguiente captura, como si navegara la app real. Tocar fuera sigue las reglas de "Esa no era".
+- **Respaldo sin IA:** `capturas-reales/guion.json` trae, por captura, la caja y el texto. Así la demo funciona igual aunque no haya clave.
 - La imagen enviada a la IA se descarta tras la respuesta. La de la galería se queda, porque es material de demo y no de la persona.
-- **Requisito:** este modo necesita abrirse desde la web (Vercel o un servidor local), porque con doble clic el navegador no deja leer `guion.json` ni las imágenes desde el canvas.
+- **El modo escudo** se muestra en TiendaFácil. Sobre las capturas reales no hay mensajes falsos.
+- **Requisito:** este modo necesita abrirse desde la web (Vercel o un servidor local), porque con doble clic el navegador no deja leer `guion.json`.
 
 ## Modo "Compartir captura" (tiendas reales)
 
@@ -169,7 +177,7 @@ Están en **Ajustes → Métricas** o con la tecla **M**.
 | `config.js` | Ruta de la IA (`/api/ayuda`), sin secretos |
 | `api/ayuda.js`, `api/_nucleo.js` | Función serverless de Vercel: llama al modelo y devuelve solo el JSON |
 | `api/compartir.js`, `vercel.json` | Respaldo de "Compartir" y headers del service worker y del manifest |
-| `capturas-reales/` | Capturas del modo tienda real y su `guion.json` de respaldo |
+| `capturas-reales/` | 6 capturas reales de Mercado Libre (datos personales difuminados) y su `guion.json` de respaldo |
 | `guion.js` | Pasos genéricos de compra |
 | `tiendas.js` | TiendaFácil y su mapeador |
 | `privacidad.js` | Oculta datos sensibles y define los dominios protegidos |
@@ -197,7 +205,7 @@ Hay 18 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa 
 - que "Esa no era" sale solo con una instrucción vigente y una vez;
 - que la franja dice "IA real" o "IA de respaldo" según corresponda;
 - que el objetivo y el título quedan a la vista y que Métricas no queda cortado;
-- que en la tienda real se avanza al tocar la caja de la IA, que se usa `guion.json` si la API falla y que la captura de pago nunca se envía;
+- que en la tienda real (Mercado Libre) se avanza al tocar la caja de la IA, que se usa `guion.json` si la API falla, que funciona "Mover por mí" en 03 y que la captura de pago (06) nunca se envía;
 - además: los tres errores, "Compartir captura", el botón AYUDA (64–72px y cambio de lado), la accesibilidad y la PWA sin internet.
 
 ## Skills de ECC usadas

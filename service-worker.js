@@ -8,7 +8,7 @@
  * POST, se guarda SOLO en memoria hasta que la app la pide (una vez) y nunca en caché.
  * Las llamadas a la IA (otro origen, POST) nunca pasan por la caché.
  */
-const VERSION = 'paso-a-paso-v8';
+const VERSION = 'paso-a-paso-v9';
 const ARCHIVOS = [
   './', 'index.html', 'styles.css', 'config.js', 'app.js', 'guion.js', 'tiendas.js',
   'privacidad.js', 'captura.js', 'ia.js', 'manifest.json', 'capturas-reales/guion.json',

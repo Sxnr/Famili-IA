@@ -687,7 +687,7 @@
     estado.instruccion = null;
     ocultarResaltado();
     // En la pasarela de pago / banco: NUNCA se captura ni se llama a la IA
-    if (esDominioProtegido(app.url())) return mostrarPausa();
+    if (esDominioProtegido(app.url())) return app.esCapturaReal ? mostrarPausaCapturaReal() : mostrarPausa();
     if (!estado.objetivo) return preguntarQueNecesita();
     pedirAyuda('comprar');
   }
@@ -822,16 +822,55 @@
 
   let guionCapturasReales = null;
 
-  /** Respaldo sin IA: capturas-reales/guion.json (dónde tocar y qué decir en cada captura). */
+  // Paso del guion genérico que corresponde a cada captura real (para los puntos de progreso)
+  const PASO_DE_CAPTURA = Object.freeze({
+    '01-inicio.jpg': 'buscar', '02-resultados.jpg': 'elegirProducto', '03-producto.jpg': 'elegirTalla',
+    '04-talla.jpg': 'agregar', '05-carrito.jpg': 'pagar', '06-pago.jpg': 'pagarBanco'
+  });
+
+  /**
+   * Respaldo sin IA: capturas-reales/guion.json. Cada paso trae la captura, la caja y el texto;
+   * "boton_mover_por_mi" agrega el botón "Mover por mí"; "pausa_pago"/"no_enviar_a_ia" marcan el pago.
+   */
   async function cargarGuionCapturasReales() {
     if (guionCapturasReales) return guionCapturasReales;
     try {
       const respuesta = await fetch('capturas-reales/guion.json', { cache: 'no-store' });
-      guionCapturasReales = (await respuesta.json()).capturas;
+      const datos = await respuesta.json();
+      guionCapturasReales = (datos.pasos || datos.capturas || []).map((p) => ({
+        ...p, captura: p.captura || p.archivo, paso: p.paso || PASO_DE_CAPTURA[p.captura || p.archivo] || 'otro'
+      }));
     } catch (error) {
       guionCapturasReales = []; // con doble clic (file://) el navegador no deja leerlo
     }
     return guionCapturasReales;
+  }
+
+  function agregarMoverPorMiReal(app) {
+    const opciones = parte('tarjeta-opciones');
+    if (!opciones) return;
+    opciones.replaceChildren(crearBotonOpcion({
+      etiqueta: 'Mover por mí',
+      alTocar: () => {
+        estado.instruccion = null;
+        ocultarResaltado();
+        app.avanzar(); // simula bajar la pantalla: siguiente captura
+        mostrarBreve(MENSAJES.siguiente);
+      }
+    }));
+    colocarBurbuja();
+  }
+
+  /** Pago de la tienda real: no se envía nada; se muestra el aviso de cuidado del guion. */
+  async function mostrarPausaCapturaReal() {
+    const app = estado.tienda;
+    const entrada = (await cargarGuionCapturasReales()).find((p) => p.captura === app.archivoActual());
+    if (!entrada || !entrada.texto) return mostrarPausa();
+    estado.modo = 'inactivo';
+    const zona = entrada.caja ? app.mostrarZona(entrada.caja) : null;
+    mostrarTarjeta({ texto: entrada.texto, alerta: true, conAcciones: false, ancla: zona || ui.btnAyuda });
+    if (zona) resaltar(zona, { variante: 'alerta', enfocar: false });
+    hablar(entrada.texto);
   }
 
   /**
@@ -864,7 +903,8 @@
       await esperar(Math.max(0, DURACION_MINIMA_MIRANDO_MS - (Date.now() - inicio)));
       mostrarMirando(false);
       if (estado.tienda !== app || app.archivoActual() !== archivo) return; // cambió la captura mientras miraba
-      const entrada = guion.find((c) => c.archivo === archivo);
+      const entrada = guion.find((c) => c.captura === archivo);
+      if (entrada && entrada.no_enviar_a_ia) datos = null; // por si acaso: esta captura nunca usa la IA
       const respuesta = datos || (entrada && entrada.caja
         ? { tipoMensaje: 'instruccion', paso: entrada.paso, texto: entrada.texto, caja: entrada.caja, confianza: 0.95 }
         : { tipoMensaje: 'instruccion', paso: 'otro', texto: 'Para probar la tienda real, abre la demo desde la web.', caja: null, confianza: 0 });
@@ -876,6 +916,8 @@
       const zona = app.mostrarZona(respuesta.caja); // la zona resaltada se vuelve tocable
       mostrarInstruccion({ ...respuesta, elemento: zona, permitido: null }, estado.respuestaPersona);
       estado.respuestaPersona = '';
+      // "boton_mover_por_mi": la persona no tiene que deslizar; un toque baja la pantalla por ella
+      if (!datos && entrada && entrada.boton_mover_por_mi) agregarMoverPorMiReal(app);
     } catch (error) {
       sinSenal();
     } finally {

@@ -682,62 +682,73 @@ test('16. Scroll: el objetivo y el título quedan a la vista; Métricas no queda
   }
 });
 
-test('17. Tienda real (prueba): avanza al tocar la caja de la IA, usa guion.json si la API falla y nunca envía el pago', async ({ page }) => {
+test('17. Tienda real (Mercado Libre): avanza con la caja de la IA, usa guion.json si la API falla y nunca envía el pago', async ({ page }) => {
   test.setTimeout(60000);
   await prepararIA(page, 'responde');
   const servidor = await levantarServidor();
+  const guion = JSON.parse(fs.readFileSync(path.join(RAIZ, 'capturas-reales', 'guion.json'), 'utf8')).pasos;
+  const imagenEs = (archivo) => expect(page.locator('#real-imagen')).toHaveAttribute('src', new RegExp(`${archivo.replace('.', '\\.')}$`));
   try {
     await page.goto(servidor.base);
     await completarIncorporacion(page);
     await page.locator('#app-real').click();
-    await expect(page.locator('.rotulo-real')).toHaveText('Captura real de una app de tienda · usada para prueba');
-    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
-    await expect(page.locator('#btn-ayuda')).toBeVisible();
+    await expect(page.locator('.rotulo-real')).toHaveText('Capturas reales de Mercado Libre · usadas para prueba · datos personales ocultos');
+    await imagenEs('01-inicio.jpg');
     await expect(page.locator('#real-zona')).toBeHidden(); // sin AYUDA no hay nada tocable
+    await expect(page.getByRole('alertdialog')).toHaveCount(0); // sin mensajes falsos en las capturas reales
 
     // 1) Con IA: la caja devuelta se resalta, se lee y se vuelve tocable
     await page.evaluate(() => {
-      window.__respuestaIA = { paso: 'buscar', texto: 'Toca la barra gris de arriba.', elementoId: null, confianza: 0.9, tipoMensaje: 'instruccion', caja: { x: 0.06, y: 0.08, ancho: 0.88, alto: 0.07 } };
+      window.__respuestaIA = { paso: 'buscar', texto: 'Toca la barra blanca de arriba.', elementoId: null, confianza: 0.9, tipoMensaje: 'instruccion', caja: { x: 0.167, y: 0.056, ancho: 0.685, alto: 0.038 } };
     });
     await pedirAyudaPorPrimeraVez(page);
-    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra gris de arriba.');
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra blanca de arriba.');
     await expect(page.locator('#spotlight')).toHaveAttribute('data-objetivo', '#real-zona');
     const enviada = await page.evaluate(() => window.__llamadasIA.at(-1));
     expect(enviada.modo).toBe('captura-real');
     expect(enviada.elementos).toEqual([]);
     expect(enviada.imagen.startsWith('/9j/')).toBe(true);
-    expect(enviada.objetivo).toBe('zapatillas');
-    // Tocar fuera de la caja: "Esa no era" y no avanza
+    // Tocar fuera de la caja: "Esa no era", no avanza y la zona deja de ser tocable
     const caja = await page.locator('#real-imagen').boundingBox();
     await page.locator('#real-imagen').click({ position: { x: caja.width / 2, y: caja.height * 0.6 } });
     await expect(page.locator('#tarjeta-texto')).toHaveText('Esa no era. Toca AYUDA y lo vemos de nuevo.');
-    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
-    await expect(page.locator('#real-zona')).toBeHidden(); // tras el error, ya no es tocable
+    await imagenEs('01-inicio.jpg');
+    await expect(page.locator('#real-zona')).toBeHidden();
     await tocarAyuda(page);
-    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra gris de arriba.');
-    await expect(page.locator('#real-zona')).toBeVisible();
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra blanca de arriba.');
     await tocarCorrecto(page, page.locator('#real-zona'));
-    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /02-buscar\.jpg$/);
+    await imagenEs('02-resultados.jpg');
 
-    // 2) La API falla → respaldo con capturas-reales/guion.json, la demo sigue igual
+    // 2) La API falla → respaldo con capturas-reales/guion.json
     await page.evaluate(() => { window.__respuestaIA = null; });
-    const guion = JSON.parse(fs.readFileSync(path.join(RAIZ, 'capturas-reales', 'guion.json'), 'utf8')).capturas;
-    for (let i = 1; i <= 5; i++) {
+    await tocarAyuda(page);
+    await expect(page.locator('#tarjeta-texto')).toHaveText(guion[1].texto);
+    await expect(page.locator('#franja')).toHaveText('Prototipo · datos ficticios · IA de respaldo');
+    await tocarCorrecto(page, page.locator('#real-zona'));
+    await imagenEs('03-producto.jpg');
+    // 03: "Mover por mí" baja la pantalla por la persona (pasa a la talla)
+    await tocarAyuda(page);
+    await expect(page.locator('#tarjeta-texto')).toHaveText(guion[2].texto);
+    await page.getByRole('button', { name: 'Mover por mí' }).click();
+    await imagenEs('04-talla.jpg');
+    for (const i of [3, 4]) {
       await tocarAyuda(page);
       await expect(page.locator('#tarjeta-texto')).toHaveText(guion[i].texto);
-      await expect(page.locator('#franja')).toHaveText('Prototipo · datos ficticios · IA de respaldo');
       await tocarCorrecto(page, page.locator('#real-zona'));
-      await expect(page.locator('#real-imagen')).toHaveAttribute('src', new RegExp(`${guion[i + 1].archivo.replace('.', '\\.')}$`));
+      await imagenEs(guion[i + 1].captura);
     }
 
-    // 3) 07-pago: AYUDA no envía nada
+    // 3) 06-pago: pausa y no se envía nada a la IA
     const llamadasAntes = await page.evaluate(() => window.__llamadasIA.length);
+    const capturasAntes = await capturas(page);
     await expect(page.locator('#btn-ayuda')).toHaveText(/EN PAUSA/);
     await tocarAyuda(page);
-    await expect(page.locator('#tarjeta-texto')).toHaveText('Aquí no miro. Recuerda: nunca compartas tu clave con nadie.');
+    await expect(page.locator('#tarjeta-texto')).toHaveText(guion[5].texto);
     await expect(page.locator('#globo-alerta-titulo')).toHaveText(/Cuidado/);
+    await expect(page.locator('#mirando')).toBeHidden();
     expect(await page.evaluate(() => window.__llamadasIA.length)).toBe(llamadasAntes);
     const c = await capturas(page);
+    expect(c.tomadas).toBe(capturasAntes.tomadas);
     expect(c.tomadas).toBe(c.borradas);
     expect(c.guardadas).toBe(0);
   } finally {

@@ -412,10 +412,10 @@
   }
 
   /* ---------- Modo "Tienda real (prueba)": capturas de una app de tienda real ---------- */
-  // Las imágenes están en capturas-reales/ (01-inicio.jpg ... 07-pago.jpg). La 07 es el pago:
-  // se muestra como pasarela protegida, así que AYUDA nunca la envía a la IA.
+  // Capturas reales de Mercado Libre (datos personales ya difuminados) en capturas-reales/.
+  // La 06 es el pago: se trata como zona protegida, así que AYUDA nunca la envía a la IA.
   const CAPTURAS_REALES = Object.freeze([
-    '01-inicio', '02-buscar', '03-resultados', '04-producto', '05-talla', '06-carrito', '07-pago'
+    '01-inicio', '02-resultados', '03-producto', '04-talla', '05-carrito', '06-pago'
   ]);
 
   function montarTiendaReal(contenedor, alCambiar) {
@@ -425,10 +425,10 @@
     function dibujar() {
       const nombre = CAPTURAS_REALES[indice];
       contenedor.className = 'pagina tienda-real';
-      contenedor.innerHTML = `<p class="rotulo-real">Captura real de una app de tienda · usada para prueba</p>
+      contenedor.innerHTML = `<p class="rotulo-real">Capturas reales de Mercado Libre · usadas para prueba · datos personales ocultos</p>
         <div class="real-area"><div class="real-pantalla" data-toque-real="true">
           <img id="real-imagen" class="real-imagen" src="capturas-reales/${nombre}.jpg"
-            alt="Captura de prueba ${indice + 1} de ${CAPTURAS_REALES.length}: ${nombre.slice(3)}">
+            alt="Captura real de Mercado Libre ${indice + 1} de ${CAPTURAS_REALES.length}: ${nombre.slice(3)}">
           <button type="button" id="real-zona" class="real-zona" data-accion="siguiente" aria-label="Tocar aquí" hidden></button>
         </div></div>`;
       const imagen = contenedor.querySelector('#real-imagen');
@@ -444,6 +444,7 @@
       dibujar();
       alCambiar('siguiente');
     }
+    // (avanzar() más abajo hace lo mismo para "Mover por mí")
 
     return {
       id: 'real', nombre: 'Tienda real (prueba)', esTienda: true, esCapturaReal: true,
@@ -454,9 +455,17 @@
       },
       estado: () => ({ pantalla: CAPTURAS_REALES[indice], indice, caja }),
       url: () => (indice === CAPTURAS_REALES.length - 1
-        ? 'https://pasarela-ficticia.cl/real/07-pago' // pago: zona protegida, no se mira
+        ? 'https://pasarela-ficticia.cl/real/06-pago' // pago: zona protegida, no se mira
         : `https://tienda-real.prueba/${CAPTURAS_REALES[indice]}`),
       archivoActual: () => `${CAPTURAS_REALES[indice]}.jpg`,
+      /** "Mover por mí" en una captura: simula bajar la pantalla pasando a la siguiente captura. */
+      avanzar() {
+        if (indice >= CAPTURAS_REALES.length - 1) return;
+        indice += 1;
+        caja = null;
+        dibujar();
+        alCambiar('siguiente');
+      },
       /** Hace tocable (y visible) la zona donde hay que tocar, en proporciones 0-1 de la imagen. */
       mostrarZona(nuevaCaja) {
         caja = nuevaCaja;
