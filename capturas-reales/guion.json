@@ -1,12 +1,19 @@
 {
-  "descripcion": "Respaldo sin IA para el modo 'Tienda real (prueba)': por cada captura, dónde tocar (caja en proporciones 0-1 de la imagen) y qué decir. Si cambias las imágenes, ajusta las cajas.",
-  "capturas": [
-    { "archivo": "01-inicio.jpg", "paso": "buscar", "texto": "Toca la barra de búsqueda, arriba.", "caja": { "x": 0.06, "y": 0.08, "ancho": 0.88, "alto": 0.07 } },
-    { "archivo": "02-buscar.jpg", "paso": "escribir", "texto": "Escribe zapatillas y toca la lupa, a la derecha.", "caja": { "x": 0.78, "y": 0.08, "ancho": 0.16, "alto": 0.07 } },
-    { "archivo": "03-resultados.jpg", "paso": "elegirProducto", "texto": "Toca la primera zapatilla de la lista.", "caja": { "x": 0.06, "y": 0.22, "ancho": 0.88, "alto": 0.22 } },
-    { "archivo": "04-producto.jpg", "paso": "elegirTalla", "texto": "Toca el botón Elegir talla, en el medio.", "caja": { "x": 0.1, "y": 0.62, "ancho": 0.8, "alto": 0.08 } },
-    { "archivo": "05-talla.jpg", "paso": "agregar", "texto": "Toca tu talla y luego Agregar al carrito, abajo.", "caja": { "x": 0.08, "y": 0.84, "ancho": 0.84, "alto": 0.08 } },
-    { "archivo": "06-carrito.jpg", "paso": "pagar", "texto": "Toca el botón Ir a pagar, abajo.", "caja": { "x": 0.08, "y": 0.84, "ancho": 0.84, "alto": 0.08 } },
-    { "archivo": "07-pago.jpg", "paso": "pagarBanco", "texto": "Aquí no miro.", "caja": null, "protegida": true }
+  "tienda": "Mercado Libre (capturas reales usadas para prueba)",
+  "nota": "Cajas en proporciones 0-1 de la imagen (1080x2340). Respaldo si la IA no responde.",
+  "pasos": [
+    {"captura": "01-inicio.jpg", "caja": {"x": 0.167, "y": 0.056, "ancho": 0.685, "alto": 0.038},
+     "texto": "Toca la barra blanca de arriba y escribe zapatillas."},
+    {"captura": "02-resultados.jpg", "caja": {"x": 0.009, "y": 0.430, "ancho": 0.480, "alto": 0.220},
+     "texto": "Toca una zapatilla para ver sus detalles."},
+    {"captura": "03-producto.jpg", "caja": {"x": 0.042, "y": 0.805, "ancho": 0.917, "alto": 0.035},
+     "texto": "Baja un poquito la pantalla para elegir tu talla.", "boton_mover_por_mi": true},
+    {"captura": "04-talla.jpg", "caja": {"x": 0.042, "y": 0.804, "ancho": 0.917, "alto": 0.058},
+     "texto": "Tu talla ya está elegida. Toca Agregar al carrito, el botón celeste."},
+    {"captura": "05-carrito.jpg", "caja": {"x": 0.556, "y": 0.869, "ancho": 0.423, "alto": 0.058},
+     "texto": "Toca el botón azul Continuar, abajo a la derecha."},
+    {"captura": "06-pago.jpg", "caja": {"x": 0.500, "y": 0.850, "ancho": 0.469, "alto": 0.058},
+     "texto": "Cuidado. Aquí está tu pago: revisa el total con calma y nunca compartas tu clave.",
+     "pausa_pago": true, "no_enviar_a_ia": true}
   ]
 }
