@@ -6,7 +6,7 @@
 
 **Famili-IA** (*Paso a Paso*) es una **app móvil** (PWA instalable, y ahora también [app Android nativa](ANDROID.md)) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
 
-**Ábrela en el celular:** en tu dominio de Vercel (por ejemplo `https://hackaton-sxnr.vercel.app`). La versión de GitHub Pages <https://sxnr.github.io/hackaton/> funciona con el respaldo local, sin IA.
+**Ábrela en el celular:** en tu dominio de Vercel (la demo está en <https://hackaton-three-psi.vercel.app>). La versión de GitHub Pages <https://sxnr.github.io/hackaton/> funciona con el respaldo local, sin IA.
 
 ![Código QR para abrir Famili-IA en el celular](qr-pages.svg)
 
