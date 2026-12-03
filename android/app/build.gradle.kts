@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val servidor = (project.findProperty("pasoapaso.servidor") as String?)?.trimEnd('/') ?: "https://hackaton-8mswx0ih9-acme-9e3d1.vercel.app"
+val servidor = (project.findProperty("pasoapaso.servidor") as String?)?.trimEnd('/') ?: "https://hackaton-three-psi.vercel.app"
 
 // frases.json (raíz del repo) es la única fuente de las frases fijas: se copia a los assets al compilar
 val copiarFrases by tasks.registering(Copy::class) {
