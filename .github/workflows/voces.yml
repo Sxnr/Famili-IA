@@ -55,5 +55,11 @@ jobs:
             echo "Sin cambios en los audios."
           else
             git commit -m "chore: voces de Daniela generadas desde frases.json"
-            git push
+            # Si alguien subió algo mientras se generaban los audios: rebase y reintento
+            for intento in 1 2 3; do
+              git push && exit 0
+              git pull --rebase -X theirs origin "${GITHUB_REF_NAME}"
+              sleep $((intento * 5))
+            done
+            exit 1
           fi
