@@ -48,11 +48,15 @@ enum class Peticion(val clave: String) {
 enum class TipoResultado { INSTRUCCION, PAUSA_PAGO, ALERTA_ESTAFA, SIN_RESOLVER }
 
 /** Pantallas de Mercado Libre que reconoce la capa 1. */
-enum class EstadoMl { INICIO, ESCRIBIENDO, RESULTADOS, PRODUCTO_TALLA, PRODUCTO_LISTO, CARRITO, PAGO, SOSPECHOSO, DESCONOCIDO }
+enum class EstadoMl { INICIO, ESCRIBIENDO, RESULTADOS, BUSQUEDA_DISTINTA, PRODUCTO_VARIANTE, PRODUCTO_LISTO, CARRITO, PAGO, SOSPECHOSO, DESCONOCIDO }
 
 /**
  * Respuesta del motor: qué frase decir (id de frases.json), sobre qué nodo y con qué explicación
  * para "No entiendo". [frasesExtra] son frases que se dicen después (p. ej. las 3 reglas).
+ * Si hay objetivo, [plantillaId] es la versión con {objetivo} y [valores] lo que va en ella
+ * (se dice entera con la voz del sistema, para que suene natural).
+ * [evitar]: zonas que la burbuja no debe tapar (el total y "Pagar y finalizar" en el pago).
+ * [cajaBuscador]: dónde está la barra de búsqueda (para "Sí, buscar").
  */
 data class Resultado(
     val tipo: TipoResultado,
@@ -61,5 +65,9 @@ data class Resultado(
     val explicacionId: String? = null,
     val nodoId: String? = null,
     val caja: Caja? = null,
-    val frasesExtra: List<String> = emptyList()
+    val frasesExtra: List<String> = emptyList(),
+    val plantillaId: String? = null,
+    val valores: Map<String, String> = emptyMap(),
+    val evitar: List<Caja> = emptyList(),
+    val cajaBuscador: Caja? = null
 )

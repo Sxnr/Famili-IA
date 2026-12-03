@@ -85,6 +85,8 @@ def main():
         sys.exit("Uso: python scripts/generar_voces.py <modelo.onnx> [--solo-android-faltantes]")
     modelo = argumentos[0]
     frases = json.loads((RAIZ / "frases.json").read_text(encoding="utf-8"))["frases"]
+    # Las plantillas ({objetivo}…) no llevan audio: la app las dice con la voz del sistema
+    frases = [f for f in frases if "{" not in f["texto"]]
     if solo_android:
         CARPETA_ANDROID.mkdir(parents=True, exist_ok=True)
         frases = faltantes_android(frases)

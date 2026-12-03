@@ -1,5 +1,5 @@
 {
-  "descripcion": "Fuente única de las frases fijas que dice el asistente. id: minúsculas, números y guion bajo (sirve como nombre de archivo en audio/<id>.ogg y en Android res/raw). Español de Chile. El workflow .github/workflows/voces.yml genera el audio con la voz Daniela (Piper).",
+  "descripcion": "Fuente única de las frases fijas que dice el asistente. id: minúsculas, números y guion bajo (sirve como nombre de archivo en audio/<id>.ogg y en Android res/raw). Español de Chile. El workflow .github/workflows/voces.yml genera el audio con la voz Daniela (Piper). Las frases con {objetivo}, {el_objetivo} o {consulta} son plantillas: no llevan audio y la app las dice completas con la voz del sistema.",
   "frases": [
     {
       "id": "bienvenida",
@@ -242,8 +242,60 @@
       "texto": "Todavía no está activado. Toca el botón y lo activamos juntos."
     },
     {
-      "id": "ml_que_comprar",
-      "texto": "¿Qué quieres comprar? Escríbelo aquí o toca Seguir."
+      "id": "pedir_dime",
+      "texto": "Dime qué quieres comprar."
+    },
+    {
+      "id": "pedir_no_escuche",
+      "texto": "No te escuché bien. Puedes escribirlo con calma."
+    },
+    {
+      "id": "ml_buscar_objetivo",
+      "texto": "Toca la barra de búsqueda de arriba y escribe {objetivo}."
+    },
+    {
+      "id": "ml_escribir_objetivo",
+      "texto": "Escribe {objetivo} y toca la lupa del teclado."
+    },
+    {
+      "id": "ml_resultados_objetivo",
+      "texto": "Toca {el_objetivo} que más te guste."
+    },
+    {
+      "id": "ml_resultados_otro",
+      "texto": "Estás viendo {consulta}. ¿Quieres buscar {objetivo}?"
+    },
+    {
+      "id": "ml_resultados_otro_simple",
+      "texto": "Esto no es lo que buscas. ¿Quieres buscar otra cosa?"
+    },
+    {
+      "id": "ml_elegir_talla",
+      "texto": "Primero elige tu talla."
+    },
+    {
+      "id": "ml_elegir_color",
+      "texto": "Primero elige el color."
+    },
+    {
+      "id": "ml_elegir_capacidad",
+      "texto": "Primero elige la capacidad."
+    },
+    {
+      "id": "ml_elegir_tamano",
+      "texto": "Primero elige el tamaño."
+    },
+    {
+      "id": "ml_elegir_modelo",
+      "texto": "Primero elige el modelo."
+    },
+    {
+      "id": "ml_elegir_opcion",
+      "texto": "Primero elige una opción."
+    },
+    {
+      "id": "ml_elegir_explicacion",
+      "texto": "Antes de agregarlo al carrito, toca la opción que quieras. Queda marcada con un borde."
     },
     {
       "id": "ml_inicio_buscar",
@@ -259,7 +311,7 @@
     },
     {
       "id": "ml_escribir_busqueda_explicacion",
-      "texto": "Con el teclado, escribe una palabra, por ejemplo zapatillas. Después toca la lupa."
+      "texto": "Con el teclado, escribe el nombre de lo que quieres comprar. Después toca la lupa."
     },
     {
       "id": "ml_resultados_producto",
@@ -268,14 +320,6 @@
     {
       "id": "ml_resultados_producto_explicacion",
       "texto": "Mira las fotos y los precios. Toca uno. Todavía no se compra nada."
-    },
-    {
-      "id": "ml_producto_talla",
-      "texto": "Toca el número de tu talla."
-    },
-    {
-      "id": "ml_producto_talla_explicacion",
-      "texto": "La talla es el número de tu zapato o de tu ropa. Toca ese número."
     },
     {
       "id": "ml_producto_agregar",

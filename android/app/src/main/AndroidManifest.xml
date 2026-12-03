@@ -16,6 +16,10 @@
     <!-- Para poder abrir Mercado Libre desde la app (visibilidad de paquetes, Android 11+) -->
     <queries>
         <package android:name="com.mercadolibre" />
+        <!-- Reconocimiento de voz del sistema para "¿Qué quieres comprar?" (sin permiso de micrófono) -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application
@@ -40,6 +44,17 @@
         <activity
             android:name=".ui.BienvenidaActivity"
             android:exported="false" />
+
+        <!-- "¿Qué quieres comprar?": pantallita transparente abajo, encima de Mercado Libre -->
+        <activity
+            android:name=".ui.PedirActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@style/Tema.Pedir"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <service
             android:name=".servicio.PasoAPasoService"

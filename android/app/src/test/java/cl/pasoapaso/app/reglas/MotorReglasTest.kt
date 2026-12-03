@@ -9,8 +9,8 @@ import org.junit.Test
 
 class MotorReglasTest {
 
-    private fun evaluar(nodos: List<Nodo>, peticion: Peticion = Peticion.COMPRAR) =
-        MotorReglas.evaluar(Enmascarador.enmascarar(nodos), peticion)
+    private fun evaluar(nodos: List<Nodo>, peticion: Peticion = Peticion.COMPRAR, objetivo: String = "") =
+        MotorReglas.evaluar(Enmascarador.enmascarar(nodos), peticion, objetivo)
 
     @Test fun inicio_pide_tocar_el_buscador() {
         val r = evaluar(PantallasMl.inicio())
@@ -37,8 +37,9 @@ class MotorReglasTest {
 
     @Test fun producto_sin_talla_pide_la_talla() {
         val r = evaluar(PantallasMl.productoSinTalla())
-        assertEquals(EstadoMl.PRODUCTO_TALLA, r.estado)
-        assertEquals("ml_producto_talla", r.fraseId)
+        assertEquals(EstadoMl.PRODUCTO_VARIANTE, r.estado)
+        assertEquals("ml_elegir_talla", r.fraseId)
+        assertEquals("ml_elegir_explicacion", r.explicacionId)
         assertEquals(Caja(40, 1480, 180, 1600), r.caja) // la primera opción, "38"
     }
 
@@ -107,5 +108,94 @@ class MotorReglasTest {
                 assertNotNull(r.nodoId)
                 assertFalse(r.caja!!.vacia)
             }
+    }
+
+    // ---------- v2: cualquier producto ----------
+
+    @Test fun ficha_con_medios_de_pago_cuotas_y_credito_no_pausa() {
+        val r = evaluar(PantallasMl.productoConMediosDePago(), objetivo = "pantalón")
+        assertEquals(TipoResultado.INSTRUCCION, r.tipo)
+        assertEquals(EstadoMl.PRODUCTO_LISTO, r.estado)
+        assertEquals("agregar2", r.nodoId)
+        assertFalse(MotorReglas.esPantallaDePago(PantallasMl.productoConMediosDePago()))
+    }
+
+    @Test fun resultados_con_texto_en_el_buscador_gana_a_inicio() {
+        val r = evaluar(PantallasMl.resultadosPantalon(), objetivo = "pantalón")
+        assertEquals(EstadoMl.RESULTADOS, r.estado)
+        assertEquals("ml_resultados_objetivo", r.plantillaId)
+        assertEquals("el pantalón", r.valores["el_objetivo"])
+        assertEquals("t1", r.nodoId)
+    }
+
+    @Test fun resultados_sin_objetivo_igual_funcionan() {
+        val r = evaluar(PantallasMl.resultadosPantalon())
+        assertEquals(EstadoMl.RESULTADOS, r.estado)
+        assertNull(r.plantillaId)
+        assertEquals("ml_resultados_producto", r.fraseId)
+    }
+
+    @Test fun busqueda_distinta_ofrece_buscar_el_objetivo() {
+        val r = evaluar(PantallasMl.resultadosPantalon(), objetivo = "tetera")
+        assertEquals(EstadoMl.BUSQUEDA_DISTINTA, r.estado)
+        assertEquals("ml_resultados_otro", r.plantillaId)
+        assertEquals("pantalon", r.valores["consulta"])
+        assertEquals("tetera", r.valores["objetivo"])
+        assertEquals(Caja(120, 110, 1000, 210), r.cajaBuscador)
+        assertEquals("Estás viendo pantalon. ¿Quieres buscar tetera?",
+            Objetivo.rellenar("Estás viendo {consulta}. ¿Quieres buscar {objetivo}?", r.valores))
+    }
+
+    @Test fun inicio_con_precios_y_placeholder_sigue_siendo_inicio() {
+        val r = evaluar(PantallasMl.inicioConPrecios(), objetivo = "pantalón")
+        assertEquals(EstadoMl.INICIO, r.estado)
+        assertEquals("ml_buscar_objetivo", r.plantillaId)
+    }
+
+    @Test fun escribiendo_usa_el_objetivo() {
+        val r = evaluar(PantallasMl.escribiendo(), objetivo = "pantalón")
+        assertEquals(EstadoMl.ESCRIBIENDO, r.estado)
+        assertEquals("ml_escribir_objetivo", r.plantillaId)
+        assertEquals("pantalón", r.valores["objetivo"])
+    }
+
+    @Test fun checkout_confirmar_compra_pausa_y_evita_el_total() {
+        val r = evaluar(PantallasMl.checkoutConfirmar())
+        assertEquals(TipoResultado.PAUSA_PAGO, r.tipo)
+        assertTrue(r.evitar.contains(Caja(40, 2150, 1040, 2260)))
+        assertTrue(r.evitar.contains(Caja(40, 1900, 1040, 1980)))
+        assertEquals(TipoResultado.PAUSA_PAGO, evaluar(PantallasMl.pago()).tipo)
+    }
+
+    @Test fun color_sin_elegir_pide_el_color() {
+        val r = evaluar(PantallasMl.productoColorPendiente(), objetivo = "polera")
+        assertEquals(EstadoMl.PRODUCTO_VARIANTE, r.estado)
+        assertEquals("ml_elegir_color", r.fraseId)
+        assertEquals("negro", r.nodoId)
+    }
+
+    @Test fun capacidad_sin_elegir_pide_la_capacidad() {
+        val r = evaluar(PantallasMl.productoCapacidadPendiente(), objetivo = "celular")
+        assertEquals("ml_elegir_capacidad", r.fraseId)
+        assertEquals("gb128", r.nodoId)
+    }
+
+    @Test fun sin_variantes_va_directo_a_agregar() {
+        val r = evaluar(PantallasMl.productoSinVariantes(), objetivo = "tetera")
+        assertEquals(EstadoMl.PRODUCTO_LISTO, r.estado)
+        assertEquals("agregar3", r.nodoId)
+    }
+
+    @Test fun objetivo_articulos_y_coincidencias() {
+        assertEquals("el pantalón", Objetivo.conArticulo("pantalón"))
+        assertEquals("la tetera", Objetivo.conArticulo("Tetera"))
+        assertEquals("las zapatillas", Objetivo.conArticulo("zapatillas"))
+        assertEquals("los pañales", Objetivo.conArticulo("pañales"))
+        assertEquals("la polera", Objetivo.conArticulo("una polera"))
+        assertEquals("el celular", Objetivo.conArticulo("un celular"))
+        assertTrue(Objetivo.coincide("pantalón", "Pantalones Jeans"))
+        assertTrue(Objetivo.coincide("zapatillas", "zapatilla running"))
+        assertFalse(Objetivo.coincide("tetera", "pantalon"))
+        assertEquals("Escribe pantalón y toca la lupa", Objetivo.rellenar("Escribe {objetivo} y toca la lupa", mapOf("objetivo" to "pantalón")))
     }
 }

@@ -12,13 +12,19 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.animation.ValueAnimator
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import cl.pasoapaso.app.R
 import cl.pasoapaso.app.reglas.Caja
 
 /* Colores fijos de Paso a Paso */
@@ -28,6 +34,13 @@ const val NARANJO = 0xFFB45309.toInt()
 const val AMBAR = 0xFFFCD34D.toInt()
 const val TINTA = 0xFF1F2937.toInt()
 const val BLANCO = Color.WHITE
+const val MARINO = 0xFF0B2545.toInt()
+/** Burbuja de la persona (lo que eligió o escribió), a la derecha. */
+const val PERSONA = 0xFFDCE6F0.toInt()
+const val BORDE_SUAVE = 0xFFC7D2E0.toInt()
+
+/** ¿El sistema tiene las animaciones activadas? ("Quitar animaciones" las apaga.) */
+fun animacionesActivas(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
 fun Context.dp(valor: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, valor, resources.displayMetrics)
 fun Context.dpi(valor: Int): Int = dp(valor.toFloat()).toInt()
@@ -39,6 +52,7 @@ fun Context.dpi(valor: Int): Int = dp(valor.toFloat()).toInt()
 @SuppressLint("ViewConstructor")
 class BotonAyudaView(contexto: Context) : View(contexto) {
     enum class Estado { AYUDA, MIRANDO, PAUSA }
+    private companion object { const val MAX_RESPIROS = 5 }
 
     val diametro = contexto.dpi(68)
     val sombra = contexto.dpi(8)
@@ -66,6 +80,36 @@ class BotonAyudaView(contexto: Context) : View(contexto) {
     }
 
     override fun onMeasure(ancho: Int, alto: Int) = setMeasuredDimension(diametro + sombra * 2, diametro + sombra * 2)
+
+    private var respiros = 0
+    private var respirando = false
+    private val respiro = object : Runnable {
+        override fun run() {
+            if (!respirando || respiros >= MAX_RESPIROS) return
+            respiros++
+            ValueAnimator.ofFloat(0f, 1f, 0f).apply {
+                duration = 1400
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { val e = 1f + 0.04f * (it.animatedValue as Float); scaleX = e; scaleY = e }
+                start()
+            }
+            postDelayed(this, 6000)
+        }
+    }
+
+    /** "Respira" (1.0 → 1.04 → 1.0) cada 6 s, solo la primera vez en la sesión. Se detiene al tocar. */
+    fun respirar() {
+        if (!animacionesActivas() || respirando || respiros > 0) return
+        respirando = true
+        postDelayed(respiro, 800)
+    }
+
+    fun dejarDeRespirar() {
+        respirando = false
+        respiros = MAX_RESPIROS
+        removeCallbacks(respiro)
+        scaleX = 1f; scaleY = 1f
+    }
 
     override fun onDraw(lienzo: Canvas) {
         val cx = width / 2f
@@ -106,9 +150,21 @@ class ResaltadoView(contexto: Context) : View(contexto) {
         set(valor) { field = valor; invalidate() }
     var alerta = false
         set(valor) { field = valor; invalidate() }
+    private var grosor = contexto.dp(4f)
+
+    /** Aparece con un pulso suave del borde (4 → 7 → 4 dp), dos veces. */
+    fun pulsar() {
+        if (!animacionesActivas()) { grosor = context.dp(4f); invalidate(); return }
+        ValueAnimator.ofFloat(4f, 7f, 4f, 6f, 4f).apply {
+            duration = 900
+            addUpdateListener { grosor = context.dp(it.animatedValue as Float); invalidate() }
+            start()
+        }
+    }
 
     override fun onDraw(lienzo: Canvas) {
         val objetivo = caja ?: return
+        borde.strokeWidth = grosor
         getLocationOnScreen(posicion) // las cajas vienen en coordenadas de pantalla
         val margen = context.dp(6f)
         val rect = RectF(
@@ -169,38 +225,137 @@ class FondoBurbuja(private val contexto: Context, private val color: Int) : Draw
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** Piezas de texto y botones grandes para las burbujas (≥ 20sp en el mensaje, botones ≥ 56dp). */
+/** Piezas de texto y controles para las burbujas (mensaje 20sp, máximo 3 líneas). */
 object Piezas {
-    fun mensaje(contexto: Context, texto: String, color: Int = BLANCO, tamano: Float = 22f) = TextView(contexto).apply {
+    fun mensaje(contexto: Context, texto: String, color: Int = BLANCO, tamano: Float = 20f, lineas: Int = 3) = TextView(contexto).apply {
         this.text = texto
         setTextColor(color)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, tamano)
         typeface = Typeface.DEFAULT_BOLD
-        setLineSpacing(0f, 1.15f)
+        setLineSpacing(0f, 1.12f)
+        maxLines = lineas
+        ellipsize = TextUtils.TruncateAt.END
     }
 
+    /** Botón de opción ("Quiero comprar algo"): blanco, redondeado, 52dp. */
     fun boton(contexto: Context, texto: String, fondo: Int, letra: Int, alTocar: () -> Unit, tamano: Float = 18f) = Button(contexto).apply {
         this.text = texto
         isAllCaps = false
         setTextColor(letra)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, tamano)
         typeface = Typeface.DEFAULT_BOLD
-        minHeight = contexto.dpi(56)
-        minimumHeight = contexto.dpi(56)
+        minHeight = contexto.dpi(52)
+        minimumHeight = contexto.dpi(52)
         stateListAnimator = null
-        background = GradientDrawable().apply { setColor(fondo); cornerRadius = contexto.dp(14f) }
+        background = GradientDrawable().apply { setColor(fondo); cornerRadius = contexto.dp(26f) }
         contentDescription = texto
         setOnClickListener { alTocar() }
     }
 
-    /** Fila de botones que se reparten el ancho. */
-    fun fila(contexto: Context, vararg botones: View) = LinearLayout(contexto).apply {
+    /** Control redondo de 48dp (fondo blanco, borde suave) con ícono y etiqueta de 13sp debajo. */
+    fun control(contexto: Context, icono: String, etiqueta: String, tinta: Int, letra: Int, alTocar: () -> Unit) =
+        LinearLayout(contexto).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            isFocusable = true
+            contentDescription = etiqueta
+            minimumWidth = contexto.dpi(56)
+            setOnClickListener { alTocar() }
+            val circulo = TextView(contexto).apply {
+                text = icono
+                gravity = Gravity.CENTER
+                setTextColor(tinta)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                typeface = Typeface.DEFAULT_BOLD
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(BLANCO); setStroke(contexto.dpi(1), BORDE_SUAVE)
+                }
+            }
+            addView(circulo, LinearLayout.LayoutParams(contexto.dpi(48), contexto.dpi(48)))
+            addView(TextView(contexto).apply {
+                text = etiqueta
+                gravity = Gravity.CENTER
+                setTextColor(letra)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = contexto.dpi(4)
+            })
+        }
+
+    /** Cabecera: avatar circular de 28dp + "Famili-IA" en 14sp. */
+    fun cabecera(contexto: Context, letra: Int) = LinearLayout(contexto).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val imagen = ImageView(contexto).apply {
+            val mapa = android.graphics.BitmapFactory.decodeResource(contexto.resources, R.drawable.avatar)
+            setImageDrawable(RoundedBitmapDrawableFactory.create(contexto.resources, mapa).apply { isCircular = true })
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(BLANCO) }
+        }
+        addView(imagen, LinearLayout.LayoutParams(contexto.dpi(28), contexto.dpi(28)))
+        addView(TextView(contexto).apply {
+            text = "Famili-IA"
+            setTextColor(letra)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = contexto.dpi(8)
+        })
+    }
+
+    /** Burbuja de la persona: su mensaje en #DCE6F0, a la derecha. */
+    fun persona(contexto: Context, texto: String) = TextView(contexto).apply {
+        text = texto
+        setTextColor(MARINO)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        typeface = Typeface.DEFAULT_BOLD
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        val p = contexto.dpi(12)
+        setPadding(p + contexto.dpi(4), p, p + contexto.dpi(4), p)
+        background = GradientDrawable().apply {
+            setColor(PERSONA)
+            val r = contexto.dp(18f); val chico = contexto.dp(4f)
+            cornerRadii = floatArrayOf(r, r, r, r, chico, chico, r, r) // esquina de abajo a la derecha más recta
+        }
+    }
+
+    /** Fila de controles, centrada y repartida. */
+    fun fila(contexto: Context, vararg controles: View) = LinearLayout(contexto).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        botones.forEachIndexed { i, b ->
-            addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (i > 0) marginStart = contexto.dpi(8)
-            })
+        controles.forEach { c -> addView(c, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
+    }
+}
+
+/** "Escribiendo…": tres puntos que suben y bajan mientras Famili-IA mira. */
+class PuntosView(contexto: Context, private val color: Int = BLANCO) : View(contexto) {
+    private val pintura = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@PuntosView.color }
+    private var fase = 0f
+    private val animador = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 900; repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { fase = it.animatedValue as Float; invalidate() }
+    }
+
+    init { contentDescription = "Famili-IA está mirando" }
+
+    override fun onMeasure(ancho: Int, alto: Int) = setMeasuredDimension(context.dpi(64), context.dpi(24))
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (animacionesActivas()) animador.start() }
+    override fun onDetachedFromWindow() { animador.cancel(); super.onDetachedFromWindow() }
+
+    override fun onDraw(lienzo: Canvas) {
+        val r = context.dp(5f)
+        val paso = width / 3f
+        for (i in 0 until 3) {
+            val t = ((fase - i * 0.18f) % 1f + 1f) % 1f
+            val salto = if (t < 0.5f) kotlin.math.sin(t * 2 * Math.PI).toFloat() else 0f
+            pintura.alpha = (140 + 115 * salto).toInt()
+            lienzo.drawCircle(paso * i + paso / 2, height / 2f + r - salto * context.dp(6f) , r, pintura)
         }
     }
 }

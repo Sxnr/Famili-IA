@@ -4,7 +4,8 @@ App nativa para Android 11 o superior que acompaña a una persona mayor **dentro
 
 - **Principio:** un toque = una captura interna = una ayuda. Nada pasa solo.
 - No hay cuentas, ni inicio de sesión, ni publicidad, ni analítica.
-- **Nunca mira el pago:** en "Finaliza tu compra", "Pagar y finalizar", "Medios de pago", en los campos de tarjeta o en una pantalla protegida (FLAG_SECURE), queda **EN PAUSA**.
+- **Sirve para cualquier producto:** la persona escribe o dice lo que quiere ("pantalón", "tetera") y Famili-IA lo usa en sus frases: "Escribe pantalón y toca la lupa", "Toca el pantalón que más te guste".
+- **Nunca mira el pago:** solo en el checkout real ("Finaliza tu compra", "Pagar y finalizar", "Confirmar compra", campos de tarjeta o CVV, o una pantalla protegida con FLAG_SECURE) queda **EN PAUSA**. "Medios de pago", "cuotas", "Mercado Crédito" o "cashback" en la ficha de un producto **no** pausan.
 
 ## 1. Compilar la APK (GitHub Actions)
 
@@ -74,18 +75,28 @@ Después haz **Redeploy**. Ten en cuenta:
   - La lista de apps permitidas está en `Paquetes.PERMITIDOS` y en `strings.xml`. Una prueba unitaria verifica que coincidan.
   - Fuera de Mercado Libre, el botón se oculta.
 - **Al tocar AYUDA:**
-  1. Si todavía no sabe lo que la persona quiere, pregunta "¿Qué necesitas?", con 3 botones grandes y el campo opcional "¿Qué quieres comprar?".
+  1. Si todavía no sabe lo que la persona quiere, pregunta "¿Qué necesitas?", con 3 opciones y un micrófono. "Quiero comprar algo" abre **"¿Qué quieres comprar?"** (`ui/PedirActivity`): una pantallita abajo con un campo grande, **Listo**, **🎤 Decir** (el reconocimiento de voz del sistema, en es-CL; el texto queda en el campo para confirmarlo) y **Cancelar**. Al tocar Listo o la tecla de listo, el teclado se cierra y se vuelve a Mercado Libre.
   2. Lee el árbol de accesibilidad y **enmascara cada nodo al momento**: claves, tarjetas de 13 a 19 dígitos, RUT, CVV, correos, teléfonos y direcciones pasan a `[OCULTO]`.
-  3. **Capa 1, reglas locales** (`reglas/MotorReglas.kt`, Kotlin puro, sin internet). Reconoce el inicio, la búsqueda, los resultados, el producto con o sin talla, el carrito, el pago (pausa) y los mensajes sospechosos (alerta con las 3 reglas).
+  3. **Capa 1, reglas locales** (`reglas/MotorReglas.kt`, Kotlin puro, sin internet). Reconoce el inicio, la búsqueda, los resultados (antes que el inicio, si el buscador ya tiene texto y hay 2 o más precios), la búsqueda distinta a lo que quiere ("Estás viendo zapatillas. ¿Quieres buscar tetera?", con **Sí, buscar**), el producto con variantes sin elegir (talla, color, capacidad, tamaño, modelo: "Primero elige tu talla"), el carrito, el pago (pausa) y los mensajes sospechosos (alerta con las 3 reglas).
   4. **Capa 2, IA de texto**, si las reglas no alcanzan. Envía solo la lista enmascarada a `/api/ayuda-texto`, con un tope de 6 s. Si la confianza es menor a 0.7, o algo falla: "No estoy seguro. ¿Quieres llamar a un familiar?".
   5. **Capa 3, IA con imagen**, solo si está activada. Envía un JPEG de 720 px con calidad 0.7.
   6. **Borrado:** se reciclan los nodos y se liberan el Bitmap y el HardwareBuffer. No se escribe nada a disco ni a los registros. Las métricas cuentan capturas tomadas, borradas y guardadas (siempre 0).
-  7. Muestra **una** instrucción: un borde azul de 4 dp sobre el objetivo, el resto oscurecido al 25 % y una burbuja con colita que no tapa el objetivo. La burbuja trae Repetir, No entiendo, Ocultar y Cambiar lo que busco. Al tocar fuera se cierra y queda "Si necesitas más ayuda, toca AYUDA.".
+  7. Mientras mira, aparecen tres puntitos "escribiendo…" (0,6 a 0,9 s). Después muestra **una** instrucción:
+     - un borde azul de 4 dp sobre el objetivo, que aparece con un pulso suave, y el resto oscurecido al 25 %;
+     - una burbuja tipo chat (máximo 86 % del ancho, texto de 20 sp en 3 líneas como máximo) con el avatar de Famili-IA, que nace del botón AYUDA y no tapa el objetivo;
+     - lo que la persona eligió o escribió, en una burbuja celeste a la derecha;
+     - una fila de controles redondos de 48 dp: 🔊 Repetir · ? No entiendo · ✕ Ocultar · ↻ Cambiar.
+     - En la pausa y en la alerta: "⚠ Cuidado" una sola vez, solo Repetir y Ocultar, y la burbuja se aparta del total y de "Pagar y finalizar".
+     - Si el sistema tiene "Quitar animaciones", todo aparece sin animación.
+     Al tocar fuera se cierra y queda "Si necesitas más ayuda, toca AYUDA.".
 - **Sin tocar AYUDA**, el servicio solo hace dos cosas. Ninguna se guarda ni se envía:
   - muestra u oculta el botón según la app activa;
-  - lo aparta del teclado y de "Agregar al carrito", "Comprar ahora" o un precio.
+  - lo aparta del teclado, de los precios y de "Agregar al carrito", "Comprar ahora" o "Continuar": primero prueba el otro lado y después lo sube hasta que quede libre;
+  - lo devuelve de "EN PAUSA" (ámbar) a AYUDA (azul) cuando ya no se ve el pago.
+  - La primera vez que aparece en la sesión, el botón "respira" suavemente cada 6 s, hasta que la persona lo toca.
 - **Voz:**
   - Las frases fijas suenan con la voz Daniela: `res/raw/<id>.ogg`, generados desde `frases.json`.
+  - Las frases con lo que la persona busca son plantillas de `frases.json` (`{objetivo}`, `{el_objetivo}`, `{consulta}`). No llevan audio: se dicen completas con TextToSpeech, para que suenen naturales.
   - Las respuestas de la IA usan TextToSpeech en español (es-CL, luego es-US, luego es-ES), a velocidad 0.9, o 0.75 en "Voz más lenta".
 
 ## 6. Qué está probado y qué no
@@ -93,7 +104,7 @@ Después haz **Redeploy**. Ten en cuenta:
 **Probado:**
 
 - La APK compila con AGP 8.7.3 y Kotlin 2.0.21, con `minSdk` 30 y `targetSdk` 35.
-- Las pruebas unitarias del motor de reglas y del enmascarado pasan. Usan listas de nodos falsas que imitan Mercado Libre: inicio, búsqueda, resultados, producto sin talla, producto con talla, carrito, pago, formulario de tarjeta, mensaje sospechoso, tarjeta, RUT, clave, CVV y direcciones.
+- Las pruebas unitarias del motor de reglas y del enmascarado pasan. Usan listas de nodos falsas que imitan Mercado Libre: inicio, inicio con ofertas y precios, búsqueda, resultados (con y sin texto en el buscador), búsqueda distinta, producto sin talla, con talla, con color o capacidad sin elegir y sin variantes, ficha con "Medios de pago", cuotas, Mercado Crédito y cashback (no pausa), carrito, pago y "Confirmar compra" (pausa), formulario de tarjeta, mensaje sospechoso, tarjeta, RUT, clave, CVV y direcciones.
 - La APK solo pide `INTERNET` y `VIBRATE`, tiene la etiqueta "Famili-IA" y está firmada con la llave de demo.
 - Las pruebas del servidor (`npm run test:api`) pasan: validación, nodo inventado, origen, sin clave, proveedores y enmascarado.
 

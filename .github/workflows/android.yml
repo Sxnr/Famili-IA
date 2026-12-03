@@ -52,7 +52,7 @@ jobs:
           raw = raiz / 'android/app/src/main/res/raw'
           registro_ruta = raiz / 'android/app/voces-generadas.json'
           registro = json.loads(registro_ruta.read_text(encoding='utf-8')) if registro_ruta.exists() else {}
-          frases = json.loads((raiz / 'frases.json').read_text(encoding='utf-8'))['frases']
+          frases = [f for f in json.loads((raiz / 'frases.json').read_text(encoding='utf-8'))['frases'] if '{' not in f['texto']]
           faltan = [f['id'] for f in frases if not (raw / f"{f['id']}.ogg").exists() or registro.get(f['id']) != f['texto'].strip()]
           print(f"Faltan {len(faltan)} audios: {', '.join(faltan[:20])}")
           with open(os.environ['GITHUB_OUTPUT'], 'a') as salida:

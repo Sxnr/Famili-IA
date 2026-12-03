@@ -18,9 +18,13 @@ import cl.pasoapaso.app.datos.Frases
 import cl.pasoapaso.app.datos.Preferencias
 import cl.pasoapaso.app.reglas.Caja
 import cl.pasoapaso.app.reglas.MotorReglas
+import cl.pasoapaso.app.reglas.EstadoMl
 import cl.pasoapaso.app.reglas.Nodo
+import cl.pasoapaso.app.reglas.Objetivo
 import cl.pasoapaso.app.reglas.Peticion
+import cl.pasoapaso.app.reglas.Resultado
 import cl.pasoapaso.app.reglas.TipoResultado
+import cl.pasoapaso.app.ui.PedirActivity
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -51,6 +55,8 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     private var fraseActual: String? = null
     private var textoActual: String? = null
     private var explicacionActual: String? = null
+    /** Dónde está la barra de búsqueda (para "Sí, buscar"). */
+    private var cajaBuscador: Caja? = null
 
     private val vigilar = object : Runnable {
         override fun run() {
@@ -76,7 +82,7 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         when (evento.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 superposicion.mostrarBoton()
-                if (enPausa && !analizando) salirDePausa()
+                // Salir de la pausa lo decide reubicarBoton(): solo cuando ya no se ve el pago
                 // Pantalla nueva: la instrucción anterior ya no corresponde
                 if (superposicion.burbujaVisible && superposicion.objetivoActual != null && !analizando) alTocarFuera()
                 reubicarBoton()
@@ -102,6 +108,7 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
 
     override fun onDestroy() {
         principal.removeCallbacksAndMessages(null)
+        Pedido.soltar()
         if (::superposicion.isInitialized) superposicion.ocultarTodo()
         if (::voz.isInitialized) voz.cerrar()
         fondo?.shutdownNow()
@@ -115,28 +122,36 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         val paquete = raiz.packageName?.toString()
         reciclar(raiz)
         when {
-            paquete == packageName -> Unit // una burbuja propia (p. ej. el campo "¿Qué quieres comprar?")
+            paquete == packageName -> Unit // la pantallita propia "¿Qué quieres comprar?"
             Paquetes.permitido(paquete) -> superposicion.mostrarBoton()
             else -> if (superposicion.botonVisible) { superposicion.ocultarTodo(); voz.detener(); enPausa = false }
         }
     }
 
-    /** Aparta el botón del teclado y de "Agregar al carrito", "Comprar ahora" y precios. No guarda nada. */
+    /**
+     * Aparta el botón del teclado, de los precios y de los botones principales. Si estaba EN PAUSA
+     * y ya no se ve el pago, vuelve a azul. Solo busca textos fijos; no guarda ni envía nada.
+     */
     private fun reubicarBoton() {
         val zonas = ArrayList<Rect>()
+        var sigueElPago = false
         try {
             windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.let { teclado ->
                 val r = Rect(); teclado.getBoundsInScreen(r); zonas += r
             }
             val raiz = rootInActiveWindow
             if (raiz != null && Paquetes.permitido(raiz.packageName)) {
-                for (texto in listOf("Agregar al carrito", "Comprar ahora", "$")) {
-                    raiz.findAccessibilityNodeInfosByText(texto).take(12).forEach { n ->
+                for (texto in OBSTACULOS) {
+                    raiz.findAccessibilityNodeInfosByText(texto).take(16).forEach { n ->
                         if (n.isVisibleToUser) { val r = Rect(); n.getBoundsInScreen(r); zonas += r }
                         reciclar(n)
                     }
                 }
+                if (enPausa) sigueElPago = TEXTOS_PAUSA.any { texto ->
+                    raiz.findAccessibilityNodeInfosByText(texto).let { lista -> lista.forEach(::reciclar); lista.isNotEmpty() }
+                }
             }
+            if (raiz != null && enPausa && !analizando && Paquetes.permitido(raiz.packageName) && !sigueElPago) salirDePausa()
             raiz?.let(::reciclar)
         } catch (error: Exception) { /* sin acceso a la ventana: se deja donde está */ }
         superposicion.evitar(zonas)
@@ -149,36 +164,62 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         prefs.sumar(Preferencias.M_AYUDAS)
         voz.detener()
         voz.lenta = prefs.vozLenta
-        superposicion.ocultarBurbuja()
+        superposicion.ocultarBurbuja(animado = false)
         val peticion = Peticion.desde(prefs.peticion)
-        if (peticion == null) {
-            superposicion.mostrarPregunta()
-            decir("que_necesitas")
+        if (peticion == null || (peticion == Peticion.COMPRAR && prefs.objetivo.isBlank())) {
+            preguntar()
             return
         }
         analizar(peticion)
     }
 
+    private fun preguntar() {
+        superposicion.escribirYMostrar {
+            superposicion.mostrarPregunta()
+            decir("que_necesitas")
+        }
+    }
+
     override fun alElegir(peticion: String) {
         when (peticion) {
-            Peticion.COMPRAR.clave -> {
-                prefs.peticion = peticion
-                superposicion.mostrarPreguntaObjetivo()
-                decir("ml_que_comprar")
-            }
+            Peticion.COMPRAR.clave -> { superposicion.persona = null; abrirPedido(conVoz = false) }
             Peticion.NO_SE.clave -> { prefs.peticion = peticion; analizarDespues(Peticion.NO_SE) }
             else -> analizarDespues(Peticion.SEGURIDAD) // "¿Esto es seguro?" vale solo para este toque
         }
     }
 
-    override fun alEscribirObjetivo(texto: String) {
-        prefs.objetivo = texto
-        analizarDespues(Peticion.COMPRAR)
+    override fun pedirConVoz() = abrirPedido(conVoz = true)
+
+    /** Abre "¿Qué quieres comprar?" (PedirActivity) y espera el texto. */
+    private fun abrirPedido(conVoz: Boolean) {
+        voz.detener()
+        superposicion.ocultarBurbuja(animado = false)
+        Pedido.esperar { texto -> alEscribirObjetivo(texto) }
+        try {
+            startActivity(Intent(this, PedirActivity::class.java)
+                .putExtra(PedirActivity.EXTRA_VOZ, conVoz)
+                .putExtra(PedirActivity.EXTRA_ACTUAL, prefs.objetivo)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            if (!conVoz) decir("que_comprar")
+        } catch (error: Exception) {
+            Pedido.soltar()
+            mostrarFrase("ml_no_veo")
+        }
+    }
+
+    /** Vuelve de PedirActivity: con texto, se guarda como objetivo y se mira la pantalla. */
+    private fun alEscribirObjetivo(texto: String?) {
+        val limpio = texto?.trim().orEmpty()
+        if (limpio.isBlank()) { superposicion.mostrarBreve(Frases.texto("oculto")); return }
+        prefs.peticion = Peticion.COMPRAR.clave
+        prefs.objetivo = limpio
+        superposicion.persona = limpio
+        principal.postDelayed({ analizar(Peticion.COMPRAR) }, ESPERA_TRAS_PEDIDO_MS)
     }
 
     /** Cierra la burbuja propia y espera a que Mercado Libre vuelva a ser la ventana activa. */
     private fun analizarDespues(peticion: Peticion) {
-        superposicion.ocultarBurbuja()
+        superposicion.ocultarBurbuja(animado = false)
         principal.postDelayed({ analizar(peticion) }, ESPERA_TRAS_BURBUJA_MS)
     }
 
@@ -188,6 +229,7 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         enPausa = false
         val inicio = SystemClock.uptimeMillis()
         superposicion.estadoBoton(BotonAyudaView.Estado.MIRANDO)
+        superposicion.mostrarEscribiendo()
 
         // b + c. Captura interna: árbol de accesibilidad, enmascarado nodo por nodo
         val raiz = raizDeLaApp()
@@ -197,20 +239,16 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         if (nodos.isNullOrEmpty()) { borrar(); terminar(inicio) { mostrarFrase("ml_no_veo") }; return }
 
         // d. CAPA 1: reglas locales
-        val resultado = MotorReglas.evaluar(nodos, peticion)
+        val resultado = MotorReglas.evaluar(nodos, peticion, prefs.objetivo)
         when (resultado.tipo) {
-            TipoResultado.PAUSA_PAGO -> { nodos = null; borrar(); terminar(inicio) { mostrarPausa() } }
+            TipoResultado.PAUSA_PAGO -> { nodos = null; borrar(); terminar(inicio) { mostrarPausa(resultado.evitar) } }
             TipoResultado.ALERTA_ESTAFA -> {
                 nodos = null; borrar(); prefs.sumar(Preferencias.M_CAPA1)
                 terminar(inicio) { mostrarAlerta(Frases.texto("ml_alerta_estafa"), resultado.frasesExtra, "ml_alerta_estafa") }
             }
             TipoResultado.INSTRUCCION -> {
                 nodos = null; borrar(); prefs.sumar(Preferencias.M_CAPA1)
-                terminar(inicio) {
-                    fraseActual = resultado.fraseId; textoActual = null; explicacionActual = resultado.explicacionId
-                    superposicion.mostrarInstruccion(Frases.texto(resultado.fraseId!!), resultado.caja)
-                    decir(resultado.fraseId)
-                }
+                terminar(inicio) { mostrarResultado(resultado) }
             }
             TipoResultado.SIN_RESOLVER -> {
                 val lista = nodos
@@ -218,6 +256,40 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
                 if (prefs.capaImagen) pedirConImagen(lista, peticion, inicio) else pedirTexto(lista, peticion, inicio)
             }
         }
+    }
+
+    /**
+     * Una instrucción de la capa 1. Si trae plantilla con el objetivo ("Toca el pantalón que más te
+     * guste"), se dice entera con la voz del sistema para que suene natural; si no, con Daniela.
+     */
+    private fun mostrarResultado(r: Resultado) {
+        explicacionActual = r.explicacionId
+        cajaBuscador = r.cajaBuscador
+        val conBuscar = r.estado == EstadoMl.BUSQUEDA_DISTINTA
+        val plantilla = r.plantillaId
+        if (plantilla != null) {
+            val texto = Objetivo.rellenar(Frases.texto(plantilla), r.valores)
+            fraseActual = null; textoActual = texto
+            superposicion.mostrarInstruccion(texto, if (conBuscar) null else r.caja, conBuscar = conBuscar)
+            voz.lenta = prefs.vozLenta
+            voz.decir(Voz.Parte.Texto(texto))
+        } else {
+            fraseActual = r.fraseId; textoActual = null
+            superposicion.mostrarInstruccion(Frases.texto(r.fraseId!!), r.caja)
+            decir(r.fraseId)
+        }
+    }
+
+    /** "Sí, buscar": marca la barra de búsqueda y dice qué escribir (la persona lo escribe). */
+    override fun buscarObjetivo() {
+        voz.detener()
+        val objetivo = Objetivo.limpio(prefs.objetivo)
+        val texto = Objetivo.rellenar(Frases.texto("ml_buscar_objetivo"), mapOf("objetivo" to objetivo))
+        fraseActual = null; textoActual = texto; explicacionActual = "ml_inicio_buscar_explicacion"
+        superposicion.persona = "Sí, buscar $objetivo"
+        superposicion.mostrarInstruccion(texto, cajaBuscador)
+        voz.lenta = prefs.vozLenta
+        voz.decir(Voz.Parte.Texto(texto))
     }
 
     /** CAPA 2: IA de texto (solo los nodos enmascarados). */
@@ -239,7 +311,7 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         val ejecutor = fondo ?: return
         Captura.tomarImagen(this, ejecutor) { imagen ->
             when (imagen) {
-                is Captura.Imagen.VentanaSegura -> principal.post { borrar(); terminar(inicio) { mostrarPausa() } }
+                is Captura.Imagen.VentanaSegura -> principal.post { borrar(); terminar(inicio) { mostrarPausa(emptyList()) } }
                 is Captura.Imagen.Fallo -> {
                     val respuesta = ClienteIA.pedirTexto(nodos, peticion.clave, objetivo)
                     principal.post { borrar(); prefs.sumar(Preferencias.M_CAPA2); terminar(inicio) { mostrarRespuestaIA(respuesta, nodos) } }
@@ -311,12 +383,13 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     }
 
     /** 4. Pantalla de pago: no se analiza ni se envía nada; botón EN PAUSA en ámbar. */
-    private fun mostrarPausa() {
+    private fun mostrarPausa(evitar: List<Caja>) {
         enPausa = true
         prefs.sumar(Preferencias.M_PAUSAS)
         superposicion.estadoBoton(BotonAyudaView.Estado.PAUSA)
         fraseActual = MotorReglas.FRASE_PAUSA; textoActual = null; explicacionActual = null
-        superposicion.mostrarInstruccion(Frases.texto(MotorReglas.FRASE_PAUSA), null, Superposicion.Tono.ALERTA, conCambiar = false)
+        superposicion.mostrarInstruccion(Frases.texto(MotorReglas.FRASE_PAUSA), null, Superposicion.Tono.ALERTA,
+            conCambiar = false, evitar = evitar)
         decir(MotorReglas.FRASE_PAUSA)
     }
 
@@ -359,8 +432,8 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     override fun cambiarObjetivo() {
         voz.detener()
         prefs.olvidarObjetivo()
-        superposicion.mostrarPregunta()
-        decir("que_necesitas")
+        superposicion.persona = "Cambiar lo que busco"
+        preguntar()
     }
 
     override fun llamarFamiliar() {
@@ -401,7 +474,14 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         const val INTERVALO_VIGILANCIA_MS = 1000L
         const val REUBICAR_CADA_MS = 800L
         const val ESPERA_TRAS_BURBUJA_MS = 350L
-        const val DURACION_MINIMA_MIRANDO_MS = 700L
+        /** Lo que tarda en cerrarse PedirActivity y volver Mercado Libre. */
+        const val ESPERA_TRAS_PEDIDO_MS = 550L
+        /** Los puntitos "escribiendo…" se ven entre 0,6 y 0,9 s. */
+        const val DURACION_MINIMA_MIRANDO_MS = 750L
+        /** Lo que el botón no debe tapar. */
+        val OBSTACULOS = listOf("Agregar al carrito", "Comprar ahora", "Continuar", "$")
+        /** Mientras se vea alguno, el botón sigue EN PAUSA. */
+        val TEXTOS_PAUSA = listOf("Finaliza tu compra", "Pagar y finalizar", "Confirmar compra", "Confirma tu compra")
         val VIBRACION_ERROR = longArrayOf(0, 40)
         val VIBRACION_ALERTA = longArrayOf(0, 120, 80, 120)
     }
