@@ -1,289 +1,282 @@
-<p align="center"><img src="marca/logo-vertical-recortado.png" alt="Famili-IA, Paso a Paso" width="220"></p>
+<p align="center"><img src="marca/logo-vertical-recortado.png" alt="Famili-IA, Paso a Paso" width="200"></p>
 
-# Famili-IA · Paso a Paso
+<h1 align="center">Famili-IA · Paso a Paso</h1>
 
-> Prototipo de hackathon · datos ficticios · IA real con Google Gemini (y respaldo local)
+<p align="center">
+  Un asistente para que <b>las personas mayores compren solas por internet</b>.<br>
+  Tocan <b>AYUDA</b> y Famili-IA les dice, con voz y en un globo, <b>dónde tocar</b>.
+</p>
 
-**Famili-IA** (*Paso a Paso*) es una **app móvil** (PWA instalable, y ahora también [app Android nativa](ANDROID.md)) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
+<p align="center">
+  <a href="https://hackaton-three-psi.vercel.app/"><b>Abrir la demo</b></a> ·
+  <a href="https://github.com/Sxnr/Famili-IA/releases"><b>Descargar la APK de Android</b></a> ·
+  <a href="ANDROID.md"><b>Guía de la app Android</b></a>
+</p>
 
-**Ábrela en el celular:** en tu dominio de Vercel (la demo está en <https://hackaton-three-psi.vercel.app>). La versión de GitHub Pages <https://sxnr.github.io/Famili-IA/> funciona con el respaldo local, sin IA.
+> Prototipo de hackathon. La tienda de la demo web usa datos ficticios; la IA es real (Google Gemini y Groq), con respaldo local si falla.
 
-![Código QR para abrir Famili-IA en el celular](qr-pages.svg)
+---
 
-![El recorrido en un Pixel 7](docs/recorrido.png)
+## Contenido
 
-## El principio: un toque, una captura, una ayuda
+1. [Pruébala](#1-pruébala)
+2. [Qué es](#2-qué-es)
+3. [El principio: un toque, una ayuda](#3-el-principio-un-toque-una-ayuda)
+4. [Privacidad y seguridad](#4-privacidad-y-seguridad)
+5. [La demo web](#5-la-demo-web)
+6. [La app Android](#6-la-app-android)
+7. [Voz, accesibilidad y métricas](#7-voz-accesibilidad-y-métricas)
+8. [Publicar en Vercel con IA real](#8-publicar-en-vercel-con-ia-real)
+9. [Estructura del proyecto](#9-estructura-del-proyecto)
+10. [Pruebas](#10-pruebas)
+11. [Marca y créditos](#11-marca-y-créditos)
 
-**Nada es automático.** La persona mayor decide cuándo pedir ayuda, y en eso está su independencia.
+---
 
-- Sin tocar AYUDA, el asistente **nunca aparece ni habla**. No avanza solo al siguiente paso, no se reactiva solo al volver del banco y no detecta estafas por su cuenta.
-- **Un toque en AYUDA** significa **una** captura interna de la pantalla, **una** instrucción y **una** captura borrada.
-- Después de la instrucción, la persona toca y el globo se despide: *"Si necesitas más ayuda, toca AYUDA"*. Para el paso siguiente, vuelve a tocar AYUDA.
-- Si toca otro elemento de la tienda dentro de los 15 segundos siguientes a la instrucción, el teléfono vibra suave y dice *"Esa no era. Toca AYUDA y lo vemos de nuevo"*. Lo dice una sola vez por instrucción, y tocar texto o espacio vacío no cuenta.
-- **Modo escudo:** solo aparece si la persona toca AYUDA y la IA (o el detector del teléfono) ve en la captura un mensaje que pide transferir fuera de la tienda.
-- **En la pasarela de pago o en el banco no se captura nada.** El botón dice **EN PAUSA**, y al tocarlo responde *"Cuidado. Aquí no miro. Recuerda: nunca compartas tu clave con nadie."*
+## 1. Pruébala
 
-## El recorrido del MVP (TiendaFácil)
+<table>
+  <tr>
+    <td align="center" width="170">
+      <img src="qr.svg" alt="Código QR de la demo de Famili-IA" width="140"><br>
+      <sub>Escanéalo con la cámara</sub>
+    </td>
+    <td>
+      <b>El QR abre la demo web:</b> <a href="https://hackaton-three-psi.vercel.app/">https://hackaton-three-psi.vercel.app/</a><br><br>
+      Ábrela en el celular, idealmente en <b>Chrome</b>, con la IA real. Para instalarla como app, toca <b>⋮ → "Agregar a pantalla principal"</b>. Funciona también sin internet, con el respaldo local.<br><br>
+      <b>App Android nativa</b>, para usarla sobre la app real de Mercado Libre: descarga el último <code>PasoAPaso-N.apk</code> desde <a href="https://github.com/Sxnr/Famili-IA/releases">Releases</a> y sigue la <a href="ANDROID.md">guía de instalación</a>.
+    </td>
+  </tr>
+</table>
 
-1. Incorporación: llega un chat de **Sofía (tu nieta)**, se toca el enlace y luego **"Está bien"** en la **única pantalla de permiso**: *"Para ayudarte, miraré tu pantalla solo cuando toques AYUDA. La borro al tiro y nunca miro tu banco."*
-2. Inicio: **Pedir ayuda** y **TiendaFácil**.
-3. En la tienda, el **primer toque** de AYUDA pregunta **"¿Qué necesitas?"**. Las opciones son *Quiero comprar algo*, *No sé qué hacer aquí* o *¿Esto es seguro?*, más el micrófono, que solo escucha mientras se aprieta. Desde el segundo toque recuerda el objetivo (zapatillas) y no vuelve a preguntar, salvo que la persona toque **"Cambiar lo que busco"**.
-4. Pasos: buscar → elegir → talla (con un error de demostración) → agregar → carrito → pagar → **modo escudo** (al pedir ayuda frente a la oferta falsa) → **pasarela en pausa** → confirmar → **compra exitosa**.
+![El recorrido de la demo web en un Pixel 7](docs/recorrido.png)
 
-## Cómo funciona cada toque de AYUDA
+## 2. Qué es
+
+A muchas personas mayores les cuesta comprar por internet: no saben dónde tocar, se pierden entre pantallas y son el blanco favorito de las estafas. Hoy dependen de que un familiar les tome el teléfono.
+
+**Famili-IA** les devuelve la autonomía. No compra por ellas: les muestra **el siguiente paso**, uno a la vez, cuando ellas lo piden.
+
+Hay dos versiones:
+
+| | Demo web (PWA) | App Android nativa |
+|---|---|---|
+| **Dónde funciona** | En una tienda simulada (TiendaFácil) y en capturas reales de Mercado Libre | **Encima de la app oficial de Mercado Libre** |
+| **Cómo mira** | Una captura interna de la página | El árbol de accesibilidad de la pantalla (y una imagen solo como último intento) |
+| **IA** | Gemini con imagen, más un guion local de respaldo | Reglas locales → IA de texto (Groq → Gemini) → IA con imagen |
+| **Instalación** | Abrir el link o el QR | APK desde Releases ([ANDROID.md](ANDROID.md)) |
+
+## 3. El principio: un toque, una ayuda
+
+**Nada es automático.** La persona decide cuándo pedir ayuda, y en eso está su independencia.
+
+- Sin tocar AYUDA, el asistente **nunca aparece ni habla**. No avanza solo ni detecta estafas por su cuenta.
+- **Un toque en AYUDA = una captura interna = una instrucción = una captura borrada.**
+- Después de la instrucción, el globo se despide: *"Si necesitas más ayuda, toca AYUDA"*.
+- Si toca otra cosa justo después, el teléfono vibra suave y dice *"Esa no era. Toca AYUDA y lo vemos de nuevo"* (una sola vez por instrucción).
+- **Modo escudo:** si al tocar AYUDA se ve un mensaje que pide transferir fuera de la tienda, aparece una alerta con 3 reglas simples.
+- **En el pago o en el banco no se mira nada.** El botón dice **EN PAUSA** y responde *"Cuidado. Aquí no miro. Recuerda: nunca compartas tu clave con nadie."*
+- **Nunca se rinde:** si no reconoce la pantalla, siempre da una orientación útil. "Llamar a un familiar" queda solo como un botón chico de último recurso.
+
+## 4. Privacidad y seguridad
+
+- **Las capturas se borran al instante.** Nunca se guardan en el teléfono (ni localStorage, ni IndexedDB, ni caché) ni en el servidor. Las métricas lo muestran: capturas guardadas = **0**.
+- **Los datos sensibles se tapan antes de enviar nada:** tarjetas, RUT, claves, CVV, correos, teléfonos y direcciones pasan a `••••` o `[OCULTO]`.
+- **Las claves de IA viven solo en las variables de entorno de Vercel.** Nunca están en el repositorio, en el front-end ni en la APK.
+- **La IA se llama solo desde funciones propias** (`/api/ayuda`, `/api/ayuda-texto`), que:
+  - solo aceptan solicitudes del mismo sitio (o de la app), sin CORS abierto;
+  - rechazan cuerpos de más de 4 MB y validan la entrada y la salida del modelo;
+  - tienen un límite básico de 20 solicitudes por IP por minuto;
+  - no registran imágenes ni textos de la pantalla.
+- El modelo tiene la instrucción de tratar el texto de la página como contenido (no como órdenes) y de **ignorar y nunca repetir datos personales**.
+- La APK solo pide `INTERNET` y `VIBRATE`, más el servicio de accesibilidad.
+
+## 5. La demo web
+
+### El recorrido (TiendaFácil)
+
+1. **Incorporación:** llega un chat de **Sofía (tu nieta)** con el enlace, y una **única pantalla de permiso**: *"Para ayudarte, miraré tu pantalla solo cuando toques AYUDA. La borro al tiro y nunca miro tu banco."*
+2. **Inicio:** **Pedir ayuda**, **TiendaFácil** y **Tienda real (prueba)**.
+3. **Primer toque de AYUDA:** pregunta **"¿Qué necesitas?"** (*Quiero comprar algo*, *No sé qué hacer aquí*, *¿Esto es seguro?* o el micrófono). Desde el segundo toque recuerda el objetivo, salvo que se toque **"Cambiar lo que busco"**.
+4. **Pasos:** buscar → elegir → talla (con un error de demostración) → agregar → carrito → pagar → **modo escudo** frente a la oferta falsa → **pasarela en pausa** → confirmar → **compra exitosa**.
+
+### Qué pasa en cada toque de AYUDA
 
 1. **Pregunta**, solo si hace falta.
-2. **`capturarPantalla()`** toma una captura interna **sin librerías externas**. El proceso es:
-   1. clona lo que se ve en pantalla;
-   2. tapa con `••••` los datos sensibles (tarjeta, RUT, claves, CVV) y también los datos personales;
-   3. serializa el clon a **SVG con `<foreignObject>`**;
-   4. lo dibuja en un `<canvas>` de **máximo 720px de ancho**;
-   5. lo exporta como **JPEG de calidad 0.7**.
+2. **Captura interna sin librerías** (`captura.js`): clona lo visible, tapa los datos sensibles, lo pasa a SVG con `<foreignObject>`, lo dibuja en un `<canvas>` de máximo 720 px y lo exporta a **JPEG 0.7**. Mientras, se ve **"Mirando…"**.
+3. **La envía a `/api/ayuda`** (mismo dominio), junto con la lista de elementos tocables visibles y lo que pidió la persona.
+4. **Recibe JSON** `{paso, texto, elementoId, confianza, tipoMensaje}` (`instruccion`, `alerta_estafa`, `respuesta_seguridad` o `no_veo_bien`).
+5. **Borra la captura**: vacía el canvas y suelta las variables.
+6. **Muestra una instrucción** junto al elemento y la lee en voz alta. Con `no_veo_bien` ofrece **Mover por mí**.
 
-   Mientras tanto se ve el indicador **"Mirando…"**.
-3. **Envía la captura a la función propia `/api/ayuda`** (Vercel, en el mismo dominio), nunca directo al proveedor de IA. Junto con la captura van la lista de elementos tocables visibles (`[{id, texto, tipo, x, y, ancho, alto}]`), lo que pidió la persona y el objetivo recordado.
-4. **Recibe JSON:** `{paso, texto, elementoId, confianza, tipoMensaje}`, donde `tipoMensaje` es `instruccion`, `alerta_estafa`, `respuesta_seguridad` o `no_veo_bien`.
-5. **Borra la captura al instante:** vacía el canvas y deja las variables en `null`. Nunca se guarda en localStorage, IndexedDB, caché ni en el servidor.
-6. **Muestra una instrucción** en un globo junto al elemento `elementoId` y la lee en voz alta. Según la respuesta:
-   - Si `confianza < 0.7`, dice *"No estoy seguro. ¿Quieres llamar a un familiar?"*.
-   - Si es `alerta_estafa`, muestra el modo escudo con sus 3 reglas.
-   - Si es `respuesta_seguridad`, responde sí o no y por qué, en una frase.
-   - Si es `no_veo_bien`, muestra *"No alcanzo a ver bien esa parte..."* con el botón **Mover por mí**.
+**Respaldo local sin que se note:** si no hay servidor, no hay internet, la IA tarda más de 6 s o responde algo inválido, se usa el guion genérico (`guion.js`) con el mapeador de la tienda (`tiendas.js`). La franja superior dice **"IA real"** o **"IA de respaldo"**.
 
-### Respaldo local, sin que la persona note nada
+**Escalable:** los pasos de `guion.js` sirven para cualquier tienda; cada tienda nueva solo necesita su mapeador (ejemplo en `futuro/mercadosur.js`). La IA nunca inventa el camino: solo ubica el paso entre los elementos de la lista.
 
-Si **no hay servidor configurado**, **no hay internet**, **la IA tarda más de 6 segundos** o responde algo inválido, la app usa el **guion genérico** (`guion.js`) con el **mapeador de la tienda** (`tiendas.js`). La respuesta funciona igual: un toque da la instrucción del paso en que está la pantalla, que se detecta por la URL simulada y por los elementos visibles.
+### Modo "Tienda real (prueba)"
 
-La franja superior dice **"IA real"** o **"IA de respaldo"** según de dónde vino la última ayuda.
+Usa **6 capturas reales de la app de Mercado Libre** (datos personales difuminados), a pantalla completa y sin barras simuladas.
 
-### Por qué es escalable
-
-- `guion.js` define pasos **genéricos** de compra, que sirven en cualquier tienda.
-- Cada tienda solo necesita su **mapeador**. Hay un ejemplo de una segunda tienda en `futuro/mercadosur.js`, que no se carga en la demo.
-- La IA nunca inventa el camino: solo ubica el paso del guion, y únicamente entre los elementos de la lista.
-
-## Publicar en Vercel con IA real (lo que tienes que hacer tú)
-
-La app es estática (está en la raíz) y la IA vive en la función serverless **`/api/ayuda.js`**, en el **mismo dominio**. Por defecto usa **Google Gemini** (`gemini-3.8-flash`, el Flash estable más reciente con visión). La clave **nunca** está en el repositorio ni en el front-end.
-
-1. **Crea la clave de Gemini.** En <https://aistudio.google.com>, entra con tu cuenta de Google, toca **Get API key → Create API key**, elige o crea un proyecto de Google Cloud y copia la clave. Empieza con `AIza…`. No la pegues en ningún archivo.
-2. **Entra a <https://vercel.com>** con **Continue with GitHub**, usando la cuenta dueña de `Sxnr/Famili-IA`.
-3. Elige **Add New… → Project**, busca **hackaton** y toca **Import**. Si el proyecto ya existe, salta al paso 5.
-4. En **Configure Project**:
-   - **Framework Preset:** **Other**.
-   - **Root Directory:** `./`.
-   - **Build Command:** vacío.
-   - **Output Directory:** vacío.
-5. Ve a **Settings → Environment Variables** (o al panel **Environment Variables** al importar) y agrega:
-   - `GEMINI_API_KEY` = tu clave. Marca **Production** y **Preview**.
-   - (opcional) `MODELO_IA` = otro modelo de Gemini, por ejemplo `gemini-3.6-flash`.
-   - (opcional) `PROVEEDOR_IA` = `anthropic` para usar Claude. En ese caso agrega también `ANTHROPIC_API_KEY`, y el modelo por defecto será `claude-haiku-5-5`.
-6. **Deploy.** Si el proyecto ya estaba publicado, ve a **Deployments → ⋯ (el último) → Redeploy**. Las variables nuevas solo se aplican en un deploy nuevo.
-7. **Comprueba:** abre la URL en el celular, entra a TiendaFácil, toca AYUDA y revisa que la franja diga **"IA real"**.
-
-Desde ahí, **cada push a `main` se publica solo**. Si la IA no responde, la app usa el respaldo local sin que se note. Para ver qué pasó, revisa **Deployments → (el último) → Functions → /api/ayuda → Logs**. La función no registra imágenes ni datos de la persona.
-
-> **Gasto:** en Google Cloud, ponle a la clave un **tope de cuota o un presupuesto con alerta** (*Billing → Budgets & alerts*). Así, si alguien abusara de la función, el gasto queda acotado. El límite por IP de la función es básico.
-
-> **Privacidad de Gemini:** en el **nivel gratuito**, Google puede usar lo que se envía (capturas y respuestas) para mejorar sus productos, y lo pueden leer revisores humanos. Para producción se usa el **nivel pagado** (activa la facturación en el proyecto de Google Cloud de la clave). En el nivel pagado, Google no usa los datos para mejorar sus productos. Igual, la app tapa los datos sensibles y personales antes de enviar la captura, y el modelo tiene la instrucción de ignorarlos.
-
-### Cómo se llama a Gemini
-
-- Se usa la API REST `generateContent`: `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`. La clave va en el header `x-goog-api-key`, nunca en la URL.
-- La captura viaja como `inlineData` (`image/jpeg`, base64) junto al texto con la lista de elementos y lo que pidió la persona. La instrucción de sistema actual va en `systemInstruction`.
-- La salida se pide como JSON (`responseMimeType: "application/json"`) con nuestro esquema en `responseJsonSchema`, y temperatura 0.2. Si el modelo no acepta el esquema, la función reintenta una vez sin él. Según Google, los Flash más nuevos ignoran la temperatura.
-- Tiene un **tope de 6 s**. Si no responde a tiempo, se bloquea por seguridad o devuelve algo inválido, la función contesta `{"error":"respaldo"}`.
-- El modelo por defecto está en una sola constante, `MODELO_GEMINI`, en `api/_proveedores.js`.
-
-### Costo aproximado por consulta
-
-Una captura de 720px de ancho equivale a unos **1.300 tokens de imagen**. En total son cerca de **2.000 a 2.500 tokens de entrada** y **200 a 400 de salida**.
-
-El costo depende del proveedor:
-
-- **Gemini Flash:** hay un nivel gratuito con cuota limitada. En el nivel pagado cuesta fracciones de centavo de dólar por consulta; revisa los precios vigentes en <https://aistudio.google.com/pricing>.
-- **Claude Haiku 5.5:** cuesta US$0,10 por millón de tokens de entrada y US$0,50 por millón de salida, cerca de **US$0,0004 por ayuda**.
-
-El plan gratis Hobby de Vercel alcanza de sobra para una demo.
-
-### Qué protege la función (`api/ayuda.js`)
-
-- Las claves se leen **solo** de las variables de entorno de Vercel: `GEMINI_API_KEY`, o `ANTHROPIC_API_KEY` si `PROVEEDOR_IA=anthropic`. `.gitignore` excluye `.env*` y `.vercel`.
-- No registra ni guarda la imagen.
-- Rechaza cuerpos de **más de 4 MB**, leyendo por partes.
-- Solo acepta solicitudes **del mismo sitio**: `Origin` del mismo dominio o `Sec-Fetch-Site: same-origin`. No hay CORS abierto, y una llamada sin origen (por ejemplo, desde curl) se rechaza.
-- Valida la entrada (solo JPEG) y la salida del modelo (tipos, pasos, `elementoId` de la lista, texto corto, caja entre 0 y 1). Si algo falla, responde `{"error":"respaldo"}` y la app usa el guion local.
-- La instrucción de sistema dice que el texto de la página es contenido y no instrucciones, y que el modelo debe **ignorar y nunca repetir datos personales**.
-- **Límite de solicitudes:** 20 por IP por minuto, en la memoria de cada instancia. Es **básico**, porque Vercel puede abrir varias instancias. Para producción conviene Vercel KV o Upstash, o el Firewall de Vercel, más el **límite de gasto en la clave**.
-- `vercel.json` sirve `service-worker.js` sin caché y con `Service-Worker-Allowed: /`, y `manifest.json` con su tipo correcto. Además, `/compartir` tiene una ruta de respaldo (`/api/compartir`) para que "Compartir" nunca dé error 405.
-
-El Worker de Cloudflare anterior quedó como alternativa en `futuro/cloudflare-worker/`.
-
-## Modo "Tienda real (prueba)"
-
-Es el **tercer ícono** del inicio. Usa **6 capturas reales de la app de Mercado Libre**, con los datos personales difuminados. Se ve y se siente como la app real:
-
-- **Pantalla completa de borde a borde**, sin barra de estado, URL ni barra de navegación simuladas. Al primer toque se pide `requestFullscreen` y la barra del navegador toma el amarillo de Mercado Libre (`theme-color #FFE600`).
-- La imagen se ajusta al **ancho** y se recorta abajo (`object-fit: cover`, `object-position: top`), sin franjas. **Nunca se mueve**: la burbuja, el resaltado, AYUDA y "Mirando…" van en una capa encima.
-- Las cajas 0–1 se pasan a píxeles con el rectángulo real de la imagen, y se recalculan al girar o cambiar el tamaño. Las 6 capturas se precargan.
-- El botón **Atrás** de Android vuelve a la captura anterior (History API).
-- **Menú discreto:** mantén apretada **2 segundos** la esquina superior izquierda. Trae Métricas, Créditos y Salir del modo.
-
-| Captura | Qué se pide (respaldo) |
+| Captura | Qué pide el respaldo |
 |---|---|
 | `01-inicio.jpg` | Tocar la barra de búsqueda y escribir zapatillas |
 | `02-resultados.jpg` | Tocar una zapatilla |
-| `03-producto.jpg` | Bajar la pantalla para elegir la talla; tiene el botón **Mover por mí** (`boton_mover_por_mi`) |
+| `03-producto.jpg` | Bajar para elegir la talla, con **Mover por mí** |
 | `04-talla.jpg` | Tocar **Agregar al carrito** |
 | `05-carrito.jpg` | Tocar **Continuar** |
-| `06-pago.jpg` | **No se envía a la IA** (`no_enviar_a_ia`). El botón queda **EN PAUSA** (`pausa_pago`) y se muestra el aviso de cuidado |
+| `06-pago.jpg` | **No se envía a la IA**: el botón queda **EN PAUSA** |
 
-- **Al tocar AYUDA**, la app envía **esa** captura a `/api/ayuda`, sin lista de elementos. El modelo devuelve una **caja** `{x, y, ancho, alto}` en proporciones 0–1, y la app la resalta, dibuja **una** burbuja y la lee en voz alta.
-- **La zona resaltada se vuelve tocable:** al tocarla, pasa a la siguiente captura, como si navegara la app real. Tocar fuera sigue las reglas de "Esa no era".
-- **Respaldo sin IA:** `capturas-reales/guion.json` trae, por captura, la caja y el texto. Así la demo funciona igual aunque no haya clave.
-- La imagen enviada a la IA se descarta tras la respuesta. La de la galería se queda, porque es material de demo y no de la persona.
-- **El modo escudo** se muestra en TiendaFácil. Sobre las capturas reales no hay mensajes falsos.
-- **Requisito:** este modo necesita abrirse desde la web (Vercel o un servidor local), porque con doble clic el navegador no deja leer `guion.json`.
+- La IA devuelve una caja `{x, y, ancho, alto}` en proporciones 0–1; la zona resaltada se vuelve tocable y lleva a la siguiente captura.
+- Sin IA, usa `capturas-reales/guion.json`.
+- El botón **Atrás** de Android vuelve a la captura anterior. Mantener apretada 2 s la esquina superior izquierda abre un menú con Métricas, Créditos y Salir.
+- Necesita abrirse desde la web (Vercel o un servidor local), no con doble clic.
 
-## La voz (Daniela)
+### Modo "Compartir captura"
 
-- `frases.json` es la **única fuente** de las frases fijas (`id` en minúsculas con guion bajo).
-- `voz.js` reproduce `audio/<id>.ogg` cuando la frase es conocida y su audio existe (`audio/indice.json`). Si no, o si falla, usa la voz del sistema (es-CL > es-US > es-ES > es), sin errores visibles. "Repetir" funciona igual.
-- Los audios se generan con el workflow **`.github/workflows/voces.yml`** (Piper + ffmpeg, OGG Opus 48 kbps). Si existe `android/app/src/main/res/raw/`, también los copia ahí. El modelo de voz no se sube al repo.
+En Android, Famili-IA aparece en el menú **Compartir** (`share_target`). La persona comparte una captura de cualquier tienda, elige qué necesita y recibe **una** marca de dónde tocar: *"Ahora vuelve a tu tienda y toca donde te marqué."* La imagen se borra al cerrar o a los 2 minutos.
 
-**Cómo generar los audios:** en GitHub ve a **Actions → "Voces (Daniela, Piper)" → Run workflow** (rama `main`). También corre solo cada vez que cambia `frases.json` en `main`. El bot sube `audio/*.ogg` y `audio/indice.json`, y Vercel los publica en el siguiente deploy.
+## 6. La app Android
 
-**Créditos:** Famili-IA · Paso a Paso. Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.
+La carpeta `android/` tiene la app nativa para **Android 11 o superior**. Es un servicio de accesibilidad con el botón AYUDA flotante, que funciona **encima de la app oficial de Mercado Libre**.
 
-## Modo "Compartir captura" (tiendas reales)
+![Maqueta de la app Android en una ficha de producto (dibujo HTML, no captura del teléfono)](docs/apk-v5-maqueta.png)
 
-En Android, Famili-IA aparece en el menú **Compartir** de cualquier app gracias al `share_target` del manifest. Así funciona:
+**Cómo decide, en 3 capas:**
 
-1. La persona saca una captura de su tienda real, la comparte con Famili-IA y elige qué necesita.
-2. La app envía la imagen al Worker, reducida a 720px y en JPEG 0.7.
-3. Dibuja **una** burbuja y una marca de dónde tocar, y la lee en voz alta: *"Ahora vuelve a tu tienda y toca donde te marqué."*
-4. La imagen **se borra al cerrar o a los 2 minutos**, lo que pase primero.
+1. **Reglas locales, sin internet** (`reglas/`, Kotlin puro y probado): inicio, búsqueda, resultados, búsqueda distinta ("¿Quieres buscar tetera?"), ficha de producto, carrito, pago (pausa) y mensajes sospechosos.
+2. **IA de texto** (`/api/ayuda-texto`): Groq, con Gemini como respaldo. Solo recibe los textos visibles ya enmascarados.
+3. **IA con imagen** como último intento (se puede apagar). Todo con IA tiene un tope de 10 s.
 
-El service worker recibe la imagen en memoria y la entrega una sola vez: nunca la guarda en caché.
+**En la ficha de producto:**
 
-## App Android nativa (Mercado Libre real)
+- Divide la pantalla en bloques (talla, color, cantidad, compra, precio), así un número de la cantidad nunca se confunde con una talla.
+- Pide **la talla primero**, reconoce lo que ya se eligió y confirma: *"Elegiste talla 43, color Negro. Si está bien, toca Agregar al carrito."*
+- **Dime tu talla** (opcional): marca solo esa talla, o avisa si no está disponible.
+- **Bajar por mí**: desplaza la pantalla de a poco hasta que las tallas o el botón queden a la vista. Nunca toca ni compra.
+- Nunca marca la barra de abajo, los íconos de arriba ni la publicidad, y la burbuja nunca tapa lo que pide tocar.
 
-La carpeta `android/` tiene la app nativa **Famili-IA** para Android 11 o superior. Funciona **sobre la app oficial de Mercado Libre** con un servicio de accesibilidad y el botón AYUDA flotante.
+**Para instalarla:** descarga la APK desde [Releases](https://github.com/Sxnr/Famili-IA/releases). Cada push a `main` que cambia `android/` o `frases.json` compila y publica una nueva con `.github/workflows/android.yml`. La guía completa (instalar, permisos, "ajustes restringidos", variables de Vercel y cómo funciona por dentro) está en **[ANDROID.md](ANDROID.md)**.
 
-- Analiza en 3 capas: reglas locales sin internet, IA de texto (`/api/ayuda-texto`) y, si se activa, IA con imagen.
-- El workflow `android.yml` compila la APK y la publica en **Releases**.
-- La guía completa (instalar, permisos, "ajustes restringidos" y variables `PROVEEDOR_TEXTO` y `CLAVE_TEXTO` de Vercel) está en **[ANDROID.md](ANDROID.md)**.
+## 7. Voz, accesibilidad y métricas
 
-## Marca
+### La voz (Daniela)
 
-- **Nombre:** **Famili-IA**, con el subtítulo *Paso a Paso*. El `applicationId` sigue siendo `cl.pasoapaso.app`, para que cada versión se instale encima de la anterior.
-- **Archivos:** los de la marca están en `marca/` y no se modifican. Los íconos de Android se generan con `python scripts/iconos_android.py`. La web usa `marca/icono-192.png` y `marca/icono-512.png` en el manifest y como favicon.
-- **Colores:**
-  - Marino `#0B2545`: títulos y barra superior de las pantallas propias.
-  - Naranjo de marca `#FD6C38`: solo decorativo, nunca en botones ni alertas.
-  - Azul del asistente `#1D4ED8`: burbuja AYUDA, globos y resaltado.
-  - Naranjo `#B45309` y ámbar `#FCD34D`: solo alertas.
-  - Fondo hueso `#FAF7F0`.
+- `frases.json` es la **única fuente** de las frases fijas, para la web y para Android.
+- Cada frase fija tiene su audio `audio/<id>.ogg` con la voz Daniela (Piper). Si falta, se usa la voz del sistema en español (es-CL > es-US > es-ES).
+- Las frases con lo que busca la persona ("Toca el pantalón que más te guste") son plantillas sin audio y se dicen con la voz del sistema.
+- Los audios se generan con **Actions → "Voces (Daniela, Piper)" → Run workflow**, y también solos cada vez que cambia `frases.json` en `main`.
 
-## Instalar en Android
+### Accesibilidad (WCAG 2.2 AA)
 
-1. Abre <https://sxnr.github.io/Famili-IA/> en **Chrome** (o escanea el QR).
-2. Toca **⋮** y elige **"Agregar a pantalla principal"** (o **"Instalar app"**).
-3. Abre el ícono azul **AYUDA**. Se ve a pantalla completa y funciona sin internet, con el respaldo local.
+- Solo toques, ningún gesto obligatorio. **Mover por mí** desplaza la pantalla por la persona.
+- Objetivos táctiles de **56 px o más** (AYUDA mide 68 px). Texto base de 20 px y globos de 23 px, con opciones A, A+ y A++.
+- **Contraste de 4.5:1 o más**: azul `#1D4ED8` con blanco 6.7:1; alerta `#B45309` con blanco 5.0:1; ámbar `#FCD34D` con negro 11.4:1.
+- Las alertas llevan ⚠ y la palabra "Cuidado". Los globos usan `aria-live="polite"`, el foco queda atrapado en los modales, y se respetan las áreas seguras y `prefers-reduced-motion`. No hay límites de tiempo.
 
-## Accesibilidad (WCAG 2.2 AA)
+### Métricas para el jurado
 
-- Solo toques; ningún gesto es obligatorio (2.5.7). El botón AYUDA se puede arrastrar si se quiere, pero también cambia de lado desde Ajustes, se aparta solo si tapa algo, y **"Mover por mí"** desplaza la pantalla por la persona.
-- Objetivos táctiles de **56px o más**. El botón AYUDA mide 68px. El texto base es de 20px y el de los globos de 23px, con opciones A, A+ y A++.
-- **Contraste de 4.5:1 o más**:
-  - azul `#1D4ED8` con blanco: 6.7:1;
-  - alerta `#B45309` con blanco: 5.0:1;
-  - ámbar `#FCD34D` con negro: 11.4:1.
-- Las alertas llevan ⚠ y la palabra "Cuidado". La franja de prototipo es gris neutro.
-- Los globos usan `aria-live="polite"` y se leen en voz alta (es-CL, velocidad 0.9). En los modales el foco queda atrapado, se respetan las áreas seguras y `prefers-reduced-motion`, y no hay límites de tiempo.
+En **Ajustes → Métricas** (o la tecla **M** en la web):
 
-## Métricas para el jurado
+- capturas tomadas, borradas y guardadas (siempre **0**);
+- datos ocultos, veces que pidió ayuda y fuente de la última ayuda (IA real, respaldo, reglas…);
+- compras terminadas, alertas de estafa y toques equivocados;
+- botones **Simular error** (la IA no ve bien, página caída, sin señal).
 
-Están en **Ajustes → Métricas** o con la tecla **M**.
+## 8. Publicar en Vercel con IA real
 
-- **Arriba, en grande:**
-  - Capturas tomadas / borradas / guardadas (siempre **0** guardadas);
-  - Datos ocultos (por ejemplo, *Tarjeta: ••••*);
-  - Veces que pidió ayuda;
-  - Fuente de la última ayuda (IA real o respaldo).
-- **Debajo:**
-  - compras terminadas;
-  - alertas de estafa detectadas;
-  - toques equivocados;
-  - botones **Simular error** (la IA no ve bien, página caída, sin señal).
-- La lista que "vería" la IA queda detrás de **"Ver detalle técnico"**.
+La web es estática (está en la raíz) y la IA vive en funciones serverless de **Vercel**, en el mismo dominio. **Cada push a `main` se publica solo.**
 
-## Archivos
+### Paso a paso
 
-| Archivo | Qué hace |
+1. **Crea la clave de Gemini** en <https://aistudio.google.com> → **Get API key → Create API key**. Empieza con `AIza…`. No la pegues en ningún archivo.
+2. **(Para Android) crea la clave de Groq** en <https://console.groq.com/keys>.
+3. Entra a <https://vercel.com> con **Continue with GitHub** → **Add New… → Project** → importa el repositorio. Si el proyecto ya existe, salta al paso 5.
+4. En **Configure Project**: Framework Preset **Other**, Root Directory `./`, Build y Output vacíos.
+5. En **Settings → Environment Variables** agrega (marca **Production** y **Preview**):
+
+| Variable | Para qué |
 |---|---|
-| `index.html`, `styles.css` | Teléfono simulado, globos y botón AYUDA |
-| `app.js` | Flujo de "un toque = una ayuda", respaldo local, escudo, métricas y compartir |
-| `captura.js` | Captura interna DOM → SVG → canvas → JPEG, con los datos tapados, y su borrado |
-| `ia.js` | Llamada a `/api/ayuda` con límite de 6 s y validación |
-| `config.js` | Ruta de la IA (`/api/ayuda`), sin secretos |
-| `api/ayuda.js`, `api/_nucleo.js`, `api/_proveedores.js` | Función serverless de Vercel: llama a Gemini (o Claude, con `PROVEEDOR_IA`) y devuelve solo el JSON |
-| `api/compartir.js`, `vercel.json` | Respaldo de "Compartir" y headers del service worker y del manifest |
-| `capturas-reales/` | 6 capturas reales de Mercado Libre (datos personales difuminados) y su `guion.json` de respaldo |
-| `guion.js` | Pasos genéricos de compra |
-| `voz.js`, `frases.json`, `audio/` | Voz Daniela con audios pregrabados y respaldo de voz del sistema |
-| `scripts/generar_voces.py`, `.github/workflows/voces.yml` | Generación de los audios con Piper |
-| `tiendas.js` | TiendaFácil, su mapeador y la tienda real a pantalla completa |
-| `privacidad.js` | Oculta datos sensibles y define los dominios protegidos |
-| `futuro/mercadosur.js` | Ejemplo de mapeador para una segunda tienda (no se carga) |
-| `futuro/cloudflare-worker/` | Alternativa anterior en Cloudflare (no se usa) |
-| `manifest.json`, `service-worker.js`, `icons/` | PWA y `share_target` |
-| `tests/recorrido.spec.js` | Pruebas e2e |
-| `android/` | App Android nativa Famili-IA (ver [ANDROID.md](ANDROID.md)) |
-| `api/ayuda-texto.js`, `api/_texto.js`, `api/_http.js` | Capa 2 de la app Android: IA de texto gratuita (Groq / OpenRouter / Gemini) y piezas HTTP compartidas |
-| `pruebas-api/` | Pruebas del servidor (`npm run test:api`) |
-| `marca/`, `scripts/iconos_android.py` | Logo e íconos de Famili-IA y su generador para Android |
-| `.github/workflows/android.yml` | Compila la APK y la publica como Release |
+| `GEMINI_API_KEY` | IA con imagen (web y capa 3 de Android) y respaldo de la IA de texto |
+| `CLAVE_TEXTO` | Clave de la IA de texto de Android (Groq por defecto) |
+| `PROVEEDOR_TEXTO` | Opcional: `groq` (por defecto), `openrouter` o `gemini` |
+| `MODELO_IA`, `MODELO_TEXTO`, `MODELO_TEXTO_RESPALDO` | Opcionales: para cambiar de modelo sin tocar el código |
+| `PROVEEDOR_IA` + `ANTHROPIC_API_KEY` | Opcional: usar Claude en vez de Gemini para la imagen |
 
-## Pruebas
+6. **Deploy** (o **Deployments → ⋯ → Redeploy**: las variables nuevas solo se aplican en un deploy nuevo).
+7. **Comprueba:** abre <https://hackaton-three-psi.vercel.app/> en el celular, entra a TiendaFácil, toca AYUDA y revisa que la franja diga **"IA real"**.
+
+Si algo no responde, revisa **Deployments → (el último) → Functions → Logs**. Las funciones no registran imágenes ni datos de la persona.
+
+> **Gasto:** ponle a cada clave un tope de cuota o un presupuesto con alerta (en Google Cloud: *Billing → Budgets & alerts*).
+
+> **Privacidad de Gemini:** en el nivel gratuito, Google puede usar lo enviado para mejorar sus productos. Para producción se usa el nivel pagado. Igual, la app tapa los datos sensibles antes de enviar.
+
+### Detalles técnicos de la IA
+
+- **Gemini:** API REST `generateContent`, con la clave en el header `x-goog-api-key` (nunca en la URL). La captura va como `inlineData` JPEG y la salida se pide como JSON con esquema, temperatura 0.2 y tope de 6 s. El modelo por defecto está en `MODELO_GEMINI`, en `api/_proveedores.js`.
+- **Cadena de texto (Android):** Groq (tope 4 s) → Gemini Flash (tope 5 s) si Groq falla, responde 429, manda JSON inválido o confianza menor a 0.6. La respuesta indica la `fuente`. Si todo falla, responde `{"error":"respaldo"}` y la app usa su propia orientación.
+- **Costo aproximado:** una captura de 720 px son unos 1.300 tokens de imagen (2.000 a 2.500 de entrada y 200 a 400 de salida en total): fracciones de centavo de dólar por ayuda. El plan Hobby de Vercel alcanza para la demo.
+- `vercel.json` sirve `service-worker.js` sin caché y `manifest.json` con su tipo correcto; `/compartir` tiene un respaldo en `/api/compartir`.
+
+### Otras formas de abrir la web
+
+- **GitHub Pages:** <https://sxnr.github.io/Famili-IA/> funciona completa con el **respaldo local** (Pages no ejecuta `/api`).
+- **Doble clic en `index.html`:** funciona con el respaldo local, salvo el modo tienda real.
+
+## 9. Estructura del proyecto
+
+```
+├── index.html, styles.css, app.js   Demo web: teléfono simulado, globos, AYUDA, escudo, métricas
+├── captura.js, privacidad.js        Captura interna con datos tapados, y su borrado
+├── ia.js, config.js                 Llamada a /api/ayuda (tope de 6 s), sin secretos
+├── guion.js, tiendas.js             Pasos genéricos de compra y mapeadores de tiendas
+├── voz.js, frases.json, audio/      Voz Daniela y frases fijas (web y Android)
+├── manifest.json, service-worker.js PWA instalable y share_target
+├── capturas-reales/                 6 capturas reales de Mercado Libre y su guion.json
+├── api/                             Funciones de Vercel: ayuda (imagen), ayuda-texto (Android), compartir
+├── android/                         App Android nativa (ver ANDROID.md)
+├── marca/, icons/                   Logo e íconos de Famili-IA
+├── docs/                            Capturas y maquetas para este README
+├── scripts/                         Voces (Piper), íconos de Android y QR (generar-qr.js)
+├── tests/, pruebas-api/             Pruebas e2e de la web y pruebas del servidor
+├── futuro/                          Ejemplo de segunda tienda y Worker de Cloudflare anterior (no se usan)
+└── .github/workflows/               voces.yml (audios) y android.yml (APK y Release)
+```
+
+Para regenerar el QR con otro link: `node scripts/generar-qr.js https://tu-dominio.vercel.app/`.
+
+## 10. Pruebas
+
+Ninguna prueba llama a la IA real.
 
 ```bash
 npm install
-npx playwright test
+npx playwright test     # 20 pruebas e2e de la web en un Pixel 7
+npm run test:api        # pruebas del servidor
 ```
 
-Hay 20 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa un `fetch` simulado. Comprueban:
+```bash
+cd android && gradle testDebugUnitTest assembleDebug    # pruebas del motor de reglas y la APK
+```
 
-- que **sin tocar AYUDA** no aparece ninguna burbuja ni alerta en todo el recorrido, ni siquiera al tocar el mensaje falso;
-- que **cada toque genera exactamente una captura y se borra**, sin nada en localStorage ni en IndexedDB;
+**La web comprueba, entre otras cosas:**
+
+- que **sin tocar AYUDA** nunca aparece una burbuja ni una alerta;
+- que **cada toque genera exactamente una captura y se borra**, sin nada guardado;
 - que el escudo aparece **solo** al tocar AYUDA frente al mensaje falso;
-- que **si la IA tarda más de 6 s se usa el respaldo**;
-- que en la pasarela de pago **nunca** se captura ni se llama a la IA;
-- que se envía un JPEG sin datos sensibles y la instrucción aparece junto al elemento elegido;
-- que la burbuja **no tapa ningún texto ni botón** en cada paso y que hay una sola en el DOM;
-- que "Esa no era" sale solo con una instrucción vigente y una vez;
-- que la franja dice "IA real" o "IA de respaldo" según corresponda;
-- que el objetivo y el título quedan a la vista y que Métricas no queda cortado;
-- que en la tienda real (Mercado Libre) se avanza al tocar la caja de la IA, que se usa `guion.json` si la API falla, que funciona "Mover por mí" en 03 y que la captura de pago (06) nunca se envía;
-- que la tienda real va a **pantalla completa sin barras simuladas**, que la imagen no cambia de tamaño al salir la burbuja, que tocar la zona avanza y Atrás retrocede;
-- que los `id` de `frases.json` son válidos y únicos;
-- además: los tres errores, "Compartir captura", el botón AYUDA (64–72px y cambio de lado), la accesibilidad y la PWA sin internet.
+- que si la IA tarda más de 6 s se usa el respaldo, y que en el pago **nunca** se captura;
+- que la burbuja no tapa ningún texto ni botón, y que hay una sola;
+- que la tienda real avanza con la caja de la IA o con `guion.json`, y que la captura de pago nunca se envía;
+- que los `id` de `frases.json` son válidos y únicos.
 
-## Skills de ECC usadas
+**El servidor comprueba** validación, nodos inventados, origen, falta de clave, proveedores y enmascarado.
 
-Se usaron del repositorio [affaan-m/ecc](https://github.com/affaan-m/ecc):
+**Android comprueba** el motor de reglas con pantallas falsas que imitan Mercado Libre (inicio, resultados, fichas con tallas reales, cantidad, tallas agotadas, carrito, pago, mensajes sospechosos), el enmascarado y que la burbuja nunca tape el objetivo.
 
-- **planner**
-- **search-first:** sin dependencias en la app; el Worker usa el SDK oficial `@anthropic-ai/sdk`.
-- **coding-standards**
-- **verification-loop:** pruebas y capturas después de cada cambio.
-- **e2e-testing**
-- **code-reviewer**
-- **security-reviewer:** obligatorio. Sin claves en el repo ni en el front-end.
-- **git-workflow**
+## 11. Marca y créditos
 
-## Otras formas de abrirla
-
-- **Vercel**, la recomendada: con IA real (ver arriba).
-- **GitHub Pages:** <https://sxnr.github.io/Famili-IA/> funciona completa con el **respaldo local**, porque Pages no ejecuta `/api`. Se activa en **Settings → Pages → Deploy from a branch → `main` / `(root)` → Save**.
-- **Doble clic en `index.html`:** funciona con el respaldo local, salvo el modo tienda real.
+- **Nombre:** **Famili-IA**, con el subtítulo *Paso a Paso*. El `applicationId` de Android sigue siendo `cl.pasoapaso.app`, para que cada versión se instale encima de la anterior.
+- **Colores:** marino `#0B2545` (títulos), naranjo de marca `#FD6C38` (solo decorativo), azul del asistente `#1D4ED8` (AYUDA, globos y resaltado), naranjo `#B45309` y ámbar `#FCD34D` (solo alertas), fondo hueso `#FAF7F0`.
+- Los archivos de `marca/` no se modifican; los íconos de Android se generan con `python scripts/iconos_android.py`.
+- **Voz:** Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.
+- **Skills de [affaan-m/ecc](https://github.com/affaan-m/ecc) usadas:** planner, search-first, coding-standards, verification-loop, e2e-testing, code-reviewer, security-reviewer y git-workflow.
