@@ -418,39 +418,94 @@
     '01-inicio', '02-resultados', '03-producto', '04-talla', '05-carrito', '06-pago'
   ]);
 
+  /**
+   * Modo "Tienda real (prueba)" a pantalla completa: la captura ocupa toda la pantalla
+   * (encaja por ancho, recorta abajo; nunca bandas). La imagen NUNCA cambia de tamaño:
+   * burbuja, resaltado y botón van en una capa encima. Las cajas 0-1 se convierten a
+   * píxeles con la geometría real de la imagen dibujada (escala + desplazamiento).
+   */
   function montarTiendaReal(contenedor, alCambiar) {
     let indice = 0;
     let caja = null;
+    let observador = null;
+    const sesion = `${Date.now()}-${Math.random()}`; // las entradas de historial de otra visita no cuentan
+    let recorteEnviado = null; // parte de la imagen que se envió a la IA (para ubicar su caja)
+    const precargadas = CAPTURAS_REALES.map((nombre) => { // sin transición visible al avanzar
+      const imagen = new Image();
+      imagen.src = `capturas-reales/${nombre}.jpg`;
+      return imagen;
+    });
 
     function dibujar() {
       const nombre = CAPTURAS_REALES[indice];
       contenedor.className = 'pagina tienda-real';
-      contenedor.innerHTML = `<p class="rotulo-real">Capturas reales de Mercado Libre · usadas para prueba · datos personales ocultos</p>
-        <div class="real-area"><div class="real-pantalla" data-toque-real="true">
-          <img id="real-imagen" class="real-imagen" src="capturas-reales/${nombre}.jpg"
-            alt="Captura real de Mercado Libre ${indice + 1} de ${CAPTURAS_REALES.length}: ${nombre.slice(3)}">
+      contenedor.innerHTML = `<div class="real-pantalla" data-toque-real="true">
+          <img id="real-imagen" class="real-imagen" src="${precargadas[indice].src}" decoding="sync"
+            alt="Captura real de Mercado Libre ${indice + 1} de ${CAPTURAS_REALES.length} (${nombre.slice(3)}), usada para prueba, con datos personales ocultos">
           <button type="button" id="real-zona" class="real-zona" data-accion="siguiente" aria-label="Tocar aquí" hidden></button>
-        </div></div>`;
+        </div>`;
       const imagen = contenedor.querySelector('#real-imagen');
-      // El marco toma la proporción real de la imagen, así la caja (0-1) calza exacto
-      const ajustar = () => { if (imagen.naturalWidth) imagen.parentElement.style.aspectRatio = `${imagen.naturalWidth} / ${imagen.naturalHeight}`; };
-      if (imagen.complete) ajustar(); else imagen.addEventListener('load', ajustar, { once: true });
+      if (!imagen.complete) imagen.addEventListener('load', posicionarZona, { once: true });
+    }
+
+    /** Caja de la imagen DIBUJADA (object-fit: cover, arriba al centro) relativa al contenedor. */
+    function geometria() {
+      const imagen = contenedor.querySelector('#real-imagen');
+      const marco = imagen.getBoundingClientRect();
+      const anchoNatural = imagen.naturalWidth || 1080;
+      const altoNatural = imagen.naturalHeight || 2340;
+      const escala = Math.max(marco.width / anchoNatural, marco.height / altoNatural);
+      const ancho = anchoNatural * escala;
+      return { x: (marco.width - ancho) / 2, y: 0, ancho, alto: altoNatural * escala, marco };
+    }
+
+    /** Parte de la imagen que se VE (en proporciones 0-1 de la imagen completa): lo que se envía a la IA. */
+    function visible() {
+      const g = geometria();
+      const x = Math.max(0, -g.x) / g.ancho;
+      const ancho = Math.min(1, g.marco.width / g.ancho);
+      const alto = Math.min(1, g.marco.height / g.alto);
+      return { x, y: 0, ancho, alto };
+    }
+
+    /** Pone la zona tocable sobre la caja, en píxeles exactos (se recalcula al girar o redimensionar). */
+    function posicionarZona() {
+      const zona = contenedor.querySelector('#real-zona');
+      if (!zona || !caja) return;
+      const g = geometria();
+      const ancho = Math.min(caja.ancho * g.ancho, g.marco.width);
+      const alto = Math.min(caja.alto * g.alto, g.marco.height);
+      // Siempre dentro de lo visible: en pantallas bajas la parte de abajo de la captura queda recortada
+      const left = Math.min(Math.max(g.x + caja.x * g.ancho, 0), g.marco.width - ancho);
+      const top = Math.min(Math.max(g.y + caja.y * g.alto, 0), g.marco.height - alto);
+      Object.assign(zona.style, { left: `${left}px`, top: `${top}px`, width: `${ancho}px`, height: `${alto}px` });
+    }
+
+    function irA(nuevoIndice, desdeHistorial) {
+      if (nuevoIndice < 0 || nuevoIndice >= CAPTURAS_REALES.length || nuevoIndice === indice) return;
+      indice = nuevoIndice;
+      caja = null;
+      dibujar();
+      // El botón "atrás" de Android vuelve a la captura anterior
+      if (!desdeHistorial && window.history && window.history.pushState) window.history.pushState({ capturaReal: indice, sesion }, '');
+      alCambiar('siguiente');
     }
 
     function alClic(evento) {
-      if (!evento.target.closest('#real-zona') || indice >= CAPTURAS_REALES.length - 1) return;
-      indice += 1; // simula navegar la app real: pasa a la siguiente captura
-      caja = null;
-      dibujar();
-      alCambiar('siguiente');
+      if (evento.target.closest('#real-zona')) irA(indice + 1, false); // simula navegar la app real
     }
-    // (avanzar() más abajo hace lo mismo para "Mover por mí")
 
     return {
       id: 'real', nombre: 'Tienda real (prueba)', esTienda: true, esCapturaReal: true,
       iniciar() {
         contenedor.addEventListener('click', alClic);
         dibujar();
+        // Entrada propia en el historial: "atrás" en la primera captura vuelve al inicio del teléfono
+        if (window.history && window.history.pushState) window.history.pushState({ capturaReal: 0, sesion }, '');
+        if ('ResizeObserver' in window) {
+          observador = new ResizeObserver(posicionarZona);
+          observador.observe(contenedor);
+        }
         alCambiar(null);
       },
       estado: () => ({ pantalla: CAPTURAS_REALES[indice], indice, caja }),
@@ -458,37 +513,45 @@
         ? 'https://pasarela-ficticia.cl/real/06-pago' // pago: zona protegida, no se mira
         : `https://tienda-real.prueba/${CAPTURAS_REALES[indice]}`),
       archivoActual: () => `${CAPTURAS_REALES[indice]}.jpg`,
-      /** "Mover por mí" en una captura: simula bajar la pantalla pasando a la siguiente captura. */
-      avanzar() {
-        if (indice >= CAPTURAS_REALES.length - 1) return;
-        indice += 1;
-        caja = null;
-        dibujar();
-        alCambiar('siguiente');
-      },
+      /** "Mover por mí": simula bajar la pantalla pasando a la siguiente captura. */
+      avanzar() { irA(indice + 1, false); },
+      /** Desde el historial (botón atrás): ir a una captura concreta. */
+      irACaptura(nuevoIndice) { irA(nuevoIndice, true); },
+      indiceActual: () => indice,
+      sesion,
       /** Hace tocable (y visible) la zona donde hay que tocar, en proporciones 0-1 de la imagen. */
       mostrarZona(nuevaCaja) {
         caja = nuevaCaja;
         const zona = contenedor.querySelector('#real-zona');
-        Object.assign(zona.style, {
-          left: `${caja.x * 100}%`, top: `${caja.y * 100}%`, width: `${caja.ancho * 100}%`, height: `${caja.alto * 100}%`
-        });
         zona.hidden = false;
+        posicionarZona();
         return zona;
+      },
+      reposicionar: posicionarZona,
+      /** Pasa una caja relativa a la imagen ENVIADA (lo visible) a proporciones de la imagen completa. */
+      cajaDesdeCaptura(c) {
+        const v = recorteEnviado || { x: 0, y: 0, ancho: 1, alto: 1 };
+        return { x: v.x + c.x * v.ancho, y: v.y + c.y * v.alto, ancho: c.ancho * v.ancho, alto: c.alto * v.alto };
       },
       /** JPEG (máx. 720px, calidad 0.7) de la captura en pantalla, solo en memoria. null si no se puede. */
       async capturaEnBase64() {
         if (indice === CAPTURAS_REALES.length - 1) return null; // la captura del pago nunca sale del teléfono
         const imagen = contenedor.querySelector('#real-imagen');
         await imagen.decode();
+        // Solo lo que la persona ve (la parte recortada abajo no se envía): la caja de la IA queda en esa parte
+        const v = visible();
+        recorteEnviado = v;
+        const sx = v.x * imagen.naturalWidth;
+        const sAncho = v.ancho * imagen.naturalWidth;
+        const sAlto = v.alto * imagen.naturalHeight;
         let lienzo = document.createElement('canvas');
-        const escala = Math.min(1, 720 / imagen.naturalWidth);
-        lienzo.width = Math.round(imagen.naturalWidth * escala);
-        lienzo.height = Math.round(imagen.naturalHeight * escala);
+        const escala = Math.min(1, 720 / sAncho);
+        lienzo.width = Math.round(sAncho * escala);
+        lienzo.height = Math.round(sAlto * escala);
         const contexto = lienzo.getContext('2d');
         contexto.fillStyle = '#FFFFFF';
         contexto.fillRect(0, 0, lienzo.width, lienzo.height);
-        contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        contexto.drawImage(imagen, sx, 0, sAncho, sAlto, 0, 0, lienzo.width, lienzo.height);
         try {
           return lienzo.toDataURL('image/jpeg', 0.7).split(',')[1];
         } finally {
@@ -500,7 +563,11 @@
       },
       cerrarOfertaFalsa() {},
       simularCaida() {},
-      destruir() { contenedor.removeEventListener('click', alClic); contenedor.innerHTML = ''; }
+      destruir() {
+        contenedor.removeEventListener('click', alClic);
+        if (observador) observador.disconnect();
+        contenedor.innerHTML = '';
+      }
     };
   }
 

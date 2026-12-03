@@ -8,10 +8,12 @@
  * POST, se guarda SOLO en memoria hasta que la app la pide (una vez) y nunca en caché.
  * Las llamadas a la IA (otro origen, POST) nunca pasan por la caché.
  */
-const VERSION = 'paso-a-paso-v9';
+const VERSION = 'paso-a-paso-v11';
 const ARCHIVOS = [
   './', 'index.html', 'styles.css', 'config.js', 'app.js', 'guion.js', 'tiendas.js',
-  'privacidad.js', 'captura.js', 'ia.js', 'manifest.json', 'capturas-reales/guion.json',
+  'privacidad.js', 'captura.js', 'ia.js', 'voz.js', 'frases.json', 'manifest.json', 'capturas-reales/guion.json',
+  'capturas-reales/01-inicio.jpg', 'capturas-reales/02-resultados.jpg', 'capturas-reales/03-producto.jpg',
+  'capturas-reales/04-talla.jpg', 'capturas-reales/05-carrito.jpg', 'capturas-reales/06-pago.jpg',
   'icons/icono.svg', 'icons/icono-192.png', 'icons/icono-512.png'
 ];
 let capturaCompartida = null; // solo en memoria, se entrega una vez y se suelta
@@ -58,6 +60,25 @@ self.addEventListener('fetch', (evento) => {
     return;
   }
   if (pedido.method !== 'GET') return;
+  // frases.json e indice de audios: primero la red (el workflow los actualiza), la caché si no hay internet
+  if (url.pathname.endsWith('/frases.json') || url.pathname.endsWith('/audio/indice.json')) {
+    evento.respondWith(caches.open(VERSION).then((cache) => fetch(url.href, { cache: 'no-cache' })
+      .then((respuesta) => { if (respuesta.status === 200) cache.put(url.href, respuesta.clone()); return respuesta; })
+      .catch(() => cache.match(url.href).then((r) => r || new Response('[]', { headers: { 'Content-Type': 'application/json' } })))));
+    return;
+  }
+  // Audios de la voz Daniela: se guardan COMPLETOS al escucharlos por primera vez (el <audio> pide rangos,
+  // y la caché no acepta respuestas parciales 206); después funcionan sin internet.
+  if (url.pathname.includes('/audio/') && url.pathname.endsWith('.ogg')) {
+    evento.respondWith(caches.open(VERSION).then(async (cache) => {
+      const guardado = await cache.match(url.href);
+      if (guardado) return guardado;
+      const respuesta = await fetch(url.href); // sin cabecera Range: respuesta 200 completa
+      if (respuesta.status === 200) cache.put(url.href, respuesta.clone()).catch(() => {});
+      return respuesta;
+    }));
+    return;
+  }
   evento.respondWith(
     caches.match(pedido, { ignoreSearch: true }).then((enCache) => enCache || fetch(pedido).catch(() => caches.match('index.html')))
   );

@@ -119,7 +119,13 @@ El Worker de Cloudflare anterior quedó como alternativa en `futuro/cloudflare-w
 
 ## Modo "Tienda real (prueba)"
 
-Es el **tercer ícono** del inicio. Usa **6 capturas reales de la app de Mercado Libre**, con los datos personales difuminados. Cada una se muestra a pantalla completa dentro del teléfono, con el rótulo *"Capturas reales de Mercado Libre · usadas para prueba · datos personales ocultos"* y el botón AYUDA encima.
+Es el **tercer ícono** del inicio. Usa **6 capturas reales de la app de Mercado Libre**, con los datos personales difuminados. Se ve y se siente como la app real:
+
+- **Pantalla completa de borde a borde**, sin barra de estado, URL ni barra de navegación simuladas. Al primer toque se pide `requestFullscreen` y la barra del navegador toma el amarillo de Mercado Libre (`theme-color #FFE600`).
+- La imagen se ajusta al **ancho** y se recorta abajo (`object-fit: cover`, `object-position: top`), sin franjas. **Nunca se mueve**: la burbuja, el resaltado, AYUDA y "Mirando…" van en una capa encima.
+- Las cajas 0–1 se pasan a píxeles con el rectángulo real de la imagen, y se recalculan al girar o cambiar el tamaño. Las 6 capturas se precargan.
+- El botón **Atrás** de Android vuelve a la captura anterior (History API).
+- **Menú discreto:** mantén apretada **2 segundos** la esquina superior izquierda. Trae Métricas, Créditos y Salir del modo.
 
 | Captura | Qué se pide (respaldo) |
 |---|---|
@@ -136,6 +142,16 @@ Es el **tercer ícono** del inicio. Usa **6 capturas reales de la app de Mercado
 - La imagen enviada a la IA se descarta tras la respuesta. La de la galería se queda, porque es material de demo y no de la persona.
 - **El modo escudo** se muestra en TiendaFácil. Sobre las capturas reales no hay mensajes falsos.
 - **Requisito:** este modo necesita abrirse desde la web (Vercel o un servidor local), porque con doble clic el navegador no deja leer `guion.json`.
+
+## La voz (Daniela)
+
+- `frases.json` es la **única fuente** de las frases fijas (`id` en minúsculas con guion bajo).
+- `voz.js` reproduce `audio/<id>.ogg` cuando la frase es conocida y su audio existe (`audio/indice.json`). Si no, o si falla, usa la voz del sistema (es-CL > es-US > es-ES > es), sin errores visibles. "Repetir" funciona igual.
+- Los audios se generan con el workflow **`.github/workflows/voces.yml`** (Piper + ffmpeg, OGG Opus 48 kbps). Si existe `android/app/src/main/res/raw/`, también los copia ahí. El modelo de voz no se sube al repo.
+
+**Cómo generar los audios:** en GitHub ve a **Actions → "Voces (Daniela, Piper)" → Run workflow** (rama `main`). También corre solo cada vez que cambia `frases.json` en `main`. El bot sube `audio/*.ogg` y `audio/indice.json`, y Vercel los publica en el siguiente deploy.
+
+**Créditos:** Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.
 
 ## Modo "Compartir captura" (tiendas reales)
 
@@ -194,7 +210,9 @@ Están en **Ajustes → Métricas** o con la tecla **M**.
 | `api/compartir.js`, `vercel.json` | Respaldo de "Compartir" y headers del service worker y del manifest |
 | `capturas-reales/` | 6 capturas reales de Mercado Libre (datos personales difuminados) y su `guion.json` de respaldo |
 | `guion.js` | Pasos genéricos de compra |
-| `tiendas.js` | TiendaFácil y su mapeador |
+| `voz.js`, `frases.json`, `audio/` | Voz Daniela con audios pregrabados y respaldo de voz del sistema |
+| `scripts/generar_voces.py`, `.github/workflows/voces.yml` | Generación de los audios con Piper |
+| `tiendas.js` | TiendaFácil, su mapeador y la tienda real a pantalla completa |
 | `privacidad.js` | Oculta datos sensibles y define los dominios protegidos |
 | `futuro/mercadosur.js` | Ejemplo de mapeador para una segunda tienda (no se carga) |
 | `futuro/cloudflare-worker/` | Alternativa anterior en Cloudflare (no se usa) |
@@ -208,7 +226,7 @@ npm install
 npx playwright test
 ```
 
-Hay 18 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa un `fetch` simulado. Comprueban:
+Hay 20 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa un `fetch` simulado. Comprueban:
 
 - que **sin tocar AYUDA** no aparece ninguna burbuja ni alerta en todo el recorrido, ni siquiera al tocar el mensaje falso;
 - que **cada toque genera exactamente una captura y se borra**, sin nada en localStorage ni en IndexedDB;
@@ -221,6 +239,8 @@ Hay 18 pruebas en un **Pixel 7** y ninguna hace llamadas reales a la IA: se usa 
 - que la franja dice "IA real" o "IA de respaldo" según corresponda;
 - que el objetivo y el título quedan a la vista y que Métricas no queda cortado;
 - que en la tienda real (Mercado Libre) se avanza al tocar la caja de la IA, que se usa `guion.json` si la API falla, que funciona "Mover por mí" en 03 y que la captura de pago (06) nunca se envía;
+- que la tienda real va a **pantalla completa sin barras simuladas**, que la imagen no cambia de tamaño al salir la burbuja, que tocar la zona avanza y Atrás retrocede;
+- que los `id` de `frases.json` son válidos y únicos;
 - además: los tres errores, "Compartir captura", el botón AYUDA (64–72px y cambio de lado), la accesibilidad y la PWA sin internet.
 
 ## Skills de ECC usadas

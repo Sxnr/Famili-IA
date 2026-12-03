@@ -131,6 +131,19 @@
           </div>
         </section>
 
+        <!-- Tienda real: toque largo (2 s) en la esquina superior izquierda abre un menú discreto. Nada visible. -->
+        <div id="esquina-secreta" class="esquina-secreta" role="button" tabindex="0" aria-label="Menú de la demo (mantén presionado)"></div>
+        <div id="menu-discreto" class="capa-modal" hidden>
+          <section class="panel-modal" role="dialog" aria-modal="true" aria-labelledby="menu-titulo">
+            <h2 id="menu-titulo">Menú de la demo</h2>
+            <button type="button" id="menu-metricas" class="btn-control">Métricas</button>
+            <button type="button" id="menu-creditos" class="btn-control">Créditos</button>
+            <p id="creditos" class="creditos" hidden>Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0. Capturas reales de Mercado Libre usadas solo para prueba, con datos personales ocultos.</p>
+            <button type="button" id="menu-salir" class="btn-control">Salir del modo</button>
+            <button type="button" id="menu-cerrar" class="btn-secundario">Cerrar</button>
+          </section>
+        </div>
+
         <!-- Ajustes de Paso a Paso -->
         <div id="ajustes" class="capa-modal" hidden>
           <section class="panel-modal" role="dialog" aria-modal="true" aria-labelledby="ajustes-titulo">
@@ -195,6 +208,7 @@
   <script src="privacidad.js"></script>
   <script src="captura.js"></script>
   <script src="ia.js"></script>
+  <script src="voz.js"></script>
   <script src="guion.js"></script>
   <script src="tiendas.js"></script>
   <script src="app.js"></script>

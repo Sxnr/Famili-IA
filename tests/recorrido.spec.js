@@ -143,8 +143,14 @@ async function tocarCorrecto(page, localizador) {
 }
 
 async function abrirMetricas(page) {
-  await page.locator('#btn-ajustes').click();
-  await page.locator('#btn-metricas').click();
+  if (await page.locator('#btn-ajustes').isVisible()) {
+    await page.locator('#btn-ajustes').click();
+    await page.locator('#btn-metricas').click();
+  } else {
+    // Modo tienda real: sin barra de abajo; el menú discreto se abre con un toque largo en la esquina
+    await mantenerEsquina(page);
+    await page.locator('#menu-metricas').click();
+  }
   await expect(page.getByRole('dialog', { name: 'Métricas de la demo' })).toBeVisible();
 }
 
@@ -154,6 +160,16 @@ async function capturas(page) {
   await page.locator('#btn-metricas-cerrar').click();
   const [, tomadas, borradas, guardadas] = texto.match(/guardadas(\d+) \/ (\d+) \/ (\d+)/);
   return { tomadas: Number(tomadas), borradas: Number(borradas), guardadas: Number(guardadas) };
+}
+
+/** Toque largo de 2 s en la esquina superior izquierda (menú discreto del modo tienda real). */
+async function mantenerEsquina(page) {
+  const esquina = await page.locator('#esquina-secreta').boundingBox();
+  await page.mouse.move(esquina.x + 20, esquina.y + 20);
+  await page.mouse.down();
+  await page.waitForTimeout(2200);
+  await page.mouse.up();
+  await expect(page.getByRole('dialog', { name: 'Menú de la demo' })).toBeVisible();
 }
 
 /** Sin AYUDA no debe existir ninguna burbuja, alerta ni resaltado. */
@@ -692,7 +708,6 @@ test('17. Tienda real (Mercado Libre): avanza con la caja de la IA, usa guion.js
     await page.goto(servidor.base);
     await completarIncorporacion(page);
     await page.locator('#app-real').click();
-    await expect(page.locator('.rotulo-real')).toHaveText('Capturas reales de Mercado Libre · usadas para prueba · datos personales ocultos');
     await imagenEs('01-inicio.jpg');
     await expect(page.locator('#real-zona')).toBeHidden(); // sin AYUDA no hay nada tocable
     await expect(page.getByRole('alertdialog')).toHaveCount(0); // sin mensajes falsos en las capturas reales
@@ -754,4 +769,87 @@ test('17. Tienda real (Mercado Libre): avanza con la caja de la IA, usa guion.js
   } finally {
     servidor.cerrar();
   }
+});
+
+test('18. Tienda real a pantalla completa: sin chrome simulado, la imagen no se mueve, avanza y "atrás" retrocede', async ({ page }) => {
+  test.setTimeout(60000);
+  await prepararIA(page, 'sin-ia');
+  const servidor = await levantarServidor();
+  try {
+    await page.goto(servidor.base);
+    await completarIncorporacion(page);
+    await page.locator('#app-real').click();
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
+    // Nada del "chrome" simulado a la vista
+    for (const selector of ['.barra-estado', '#franja', '#url', '#barra-navegacion', '.rotulo-real', '#btn-ajustes']) {
+      await expect(page.locator(selector)).toBeHidden();
+    }
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#FFE600');
+    // La captura ocupa toda la pantalla, de borde a borde
+    const pantalla = page.viewportSize();
+    const antes = await page.locator('#real-imagen').boundingBox();
+    expect(Math.round(antes.x)).toBe(0);
+    expect(Math.round(antes.y)).toBe(0);
+    expect(Math.round(antes.width)).toBe(pantalla.width);
+    expect(Math.round(antes.height)).toBe(pantalla.height);
+    // La burbuja aparece encima, sin mover ni escalar la imagen
+    await pedirAyudaPorPrimeraVez(page);
+    await expect(page.locator('#tarjeta-texto')).toHaveText('Toca la barra blanca de arriba y escribe zapatillas.');
+    const despues = await page.locator('#real-imagen').boundingBox();
+    expect(despues).toEqual(antes);
+    // La zona calza con la caja del guion convertida con la geometría real de la imagen
+    const zona = await page.locator('#real-zona').boundingBox();
+    const escala = Math.max(antes.width / 1080, antes.height / 2340);
+    const desplazamientoX = (antes.width - 1080 * escala) / 2;
+    expect(Math.abs(zona.x - (desplazamientoX + 0.167 * 1080 * escala))).toBeLessThan(2);
+    expect(Math.abs(zona.y - 0.056 * 2340 * escala)).toBeLessThan(2);
+    // Tocar la zona avanza; "atrás" vuelve a la captura anterior
+    await tocarCorrecto(page, page.locator('#real-zona'));
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /02-resultados\.jpg$/);
+    expect(await page.locator('#real-imagen').boundingBox()).toEqual(antes);
+    // "Atrás" con una burbuja a la vista: vuelve a 01 y AYUDA reaparece (no queda escondido)
+    await page.locator('#btn-ayuda').click();
+    await expect(page.locator('#tarjeta')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
+    await expect(page.locator('#btn-ayuda')).toBeVisible();
+    // "Atrás" en la primera captura vuelve al inicio del teléfono (no se sale de la app)
+    await page.goBack();
+    await expect(page.locator('.icono-app').first()).toHaveText('Pedir ayuda');
+    await page.goForward();
+    await expect(page.locator('.icono-app').first()).toHaveText('Pedir ayuda'); // historial de otra visita: no cuenta
+    await page.locator('.icono-app', { hasText: 'Tienda real' }).click();
+    await expect(page.locator('#real-imagen')).toHaveAttribute('src', /01-inicio\.jpg$/);
+    // Menú discreto: Métricas, Créditos y Salir del modo
+    await mantenerEsquina(page);
+    await page.locator('#menu-creditos').click();
+    await expect(page.locator('#creditos')).toContainText('Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0');
+    await page.locator('#menu-salir').click();
+    await expect(page.locator('.icono-app').first()).toHaveText('Pedir ayuda');
+    await expect(page.locator('#barra-navegacion')).toBeVisible();
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#1D4ED8');
+  } finally {
+    servidor.cerrar();
+  }
+});
+
+test('19. frases.json: ids válidos y únicos, textos en español de Chile, y cubre las frases fijas de la app', async () => {
+  const { frases } = JSON.parse(fs.readFileSync(path.join(RAIZ, 'frases.json'), 'utf8'));
+  const ids = frases.map((f) => f.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const { id, texto } of frases) {
+    expect(id).toMatch(/^[a-z0-9_]+$/);
+    expect(typeof texto === 'string' && texto.trim().length > 0).toBe(true);
+    expect(texto).not.toMatch(/\bvos\b|\btenés\b|\bquerés\b|\btocá\b/i); // sin voseo
+  }
+  const textos = new Set(frases.map((f) => f.texto));
+  const obligatorias = [
+    '¿Qué necesitas?', 'Esa no era. Toca AYUDA y lo vemos de nuevo.', 'Si necesitas más ayuda, toca AYUDA.',
+    'Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas.', 'No transfieras fuera de la tienda.',
+    'No entregues claves.', 'Si dudas, llama a un familiar.', 'Aquí no miro. Recuerda: nunca compartas tu clave con nadie.',
+    'No estoy seguro. ¿Quieres llamar a un familiar?', '¡Lo lograste! Hiciste la compra por tu cuenta.'
+  ];
+  for (const texto of obligatorias) expect(textos.has(texto), texto).toBe(true);
+  const guion = JSON.parse(fs.readFileSync(path.join(RAIZ, 'capturas-reales', 'guion.json'), 'utf8')).pasos;
+  for (const paso of guion) expect(textos.has(paso.texto), paso.texto).toBe(true);
 });

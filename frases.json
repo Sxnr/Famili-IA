@@ -1,0 +1,225 @@
+{
+  "descripcion": "Fuente única de las frases fijas que dice el asistente. id: minúsculas, números y guion bajo (sirve como nombre de archivo en audio/<id>.ogg y en Android res/raw). Español de Chile. El workflow .github/workflows/voces.yml genera el audio con la voz Daniela (Piper).",
+  "frases": [
+    {
+      "id": "bienvenida",
+      "texto": "Hola, soy Paso a Paso. Cuando no sepas qué hacer en una tienda, toca el botón azul que dice Pedir ayuda y yo te digo dónde tocar, de a un paso."
+    },
+    {
+      "id": "bienvenida_globo",
+      "texto": "Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda."
+    },
+    {
+      "id": "que_necesitas",
+      "texto": "¿Qué necesitas?"
+    },
+    {
+      "id": "opcion_comprar",
+      "texto": "Quiero comprar algo"
+    },
+    {
+      "id": "opcion_no_se",
+      "texto": "No sé qué hacer aquí"
+    },
+    {
+      "id": "opcion_seguro",
+      "texto": "¿Esto es seguro?"
+    },
+    {
+      "id": "que_comprar",
+      "texto": "¿Qué quieres comprar?"
+    },
+    {
+      "id": "opcion_zapatillas",
+      "texto": "Zapatillas"
+    },
+    {
+      "id": "siguiente",
+      "texto": "Si necesitas más ayuda, toca AYUDA."
+    },
+    {
+      "id": "oculto",
+      "texto": "Si me necesitas, toca AYUDA."
+    },
+    {
+      "id": "error_toque",
+      "texto": "Esa no era. Toca AYUDA y lo vemos de nuevo."
+    },
+    {
+      "id": "no_seguro",
+      "texto": "No estoy seguro. ¿Quieres llamar a un familiar?"
+    },
+    {
+      "id": "llamando",
+      "texto": "Llamando a tu familiar... (llamada simulada)"
+    },
+    {
+      "id": "exito",
+      "texto": "¡Lo lograste! Hiciste la compra por tu cuenta."
+    },
+    {
+      "id": "seguro",
+      "texto": "Sí, puedes seguir. Esta página es de la tienda y no te pide nada raro."
+    },
+    {
+      "id": "compartida_final",
+      "texto": "Ahora vuelve a tu tienda y toca donde te marqué."
+    },
+    {
+      "id": "compartida_sin_i_a",
+      "texto": "No pude mirar la captura ahora. Inténtalo de nuevo en un rato."
+    },
+    {
+      "id": "toca_ayuda_te_digo",
+      "texto": "Toca AYUDA y te digo qué hacer."
+    },
+    {
+      "id": "escudo",
+      "texto": "Cuidado. Ninguna tienda te pedirá transferir fuera del sitio. No lo hagas."
+    },
+    {
+      "id": "bloqueo",
+      "texto": "Lo bloqueé. Ese mensaje es falso: quería que mandaras tu dinero fuera de la tienda. Así se hacen las estafas."
+    },
+    {
+      "id": "regla_no_transfieras",
+      "texto": "No transfieras fuera de la tienda."
+    },
+    {
+      "id": "regla_no_claves",
+      "texto": "No entregues claves."
+    },
+    {
+      "id": "regla_familiar",
+      "texto": "Si dudas, llama a un familiar."
+    },
+    {
+      "id": "cuidado",
+      "texto": "Cuidado."
+    },
+    {
+      "id": "pausa",
+      "texto": "Aquí no miro. Recuerda: nunca compartas tu clave con nadie."
+    },
+    {
+      "id": "error_vista",
+      "texto": "No alcanzo a ver bien esa parte. Mueve la pantalla un poquito hacia arriba y la miramos de nuevo."
+    },
+    {
+      "id": "error_caida",
+      "texto": "La página de la tienda se quedó pegada, pero quédate tranquila: tu dinero está a salvo. Toquemos la flechita redonda para recargar."
+    },
+    {
+      "id": "error_senal",
+      "texto": "Se me fue la señal un segundo. No te preocupes, dame un momento y lo intentamos otra vez."
+    },
+    {
+      "id": "paso_tf_abrir_tienda",
+      "texto": "Toca el ícono de TiendaFácil."
+    },
+    {
+      "id": "paso_tf_buscar",
+      "texto": "Toca la caja de búsqueda, arriba al centro."
+    },
+    {
+      "id": "paso_tf_escribir",
+      "texto": "Escribe zapatillas y luego toca el botón Buscar."
+    },
+    {
+      "id": "paso_tf_elegir_producto",
+      "texto": "Toca la zapatilla que más te guste."
+    },
+    {
+      "id": "paso_tf_elegir_talla",
+      "texto": "Toca el número de tu talla, por ejemplo 38."
+    },
+    {
+      "id": "paso_tf_agregar",
+      "texto": "Toca el botón morado, Agregar al carrito."
+    },
+    {
+      "id": "paso_tf_ir_carrito",
+      "texto": "Toca el carrito, arriba a la derecha."
+    },
+    {
+      "id": "paso_tf_pagar",
+      "texto": "Toca el botón morado, Pagar."
+    },
+    {
+      "id": "paso_tf_pagar_banco",
+      "texto": "Toca el botón morado, Pagar con mi banco."
+    },
+    {
+      "id": "paso_tf_confirmar",
+      "texto": "Revisa tus datos y toca Confirmar compra."
+    },
+    {
+      "id": "explicacion_abrir_tienda",
+      "texto": "En la pantalla del teléfono hay dibujos con nombres. Toca el que dice TiendaFácil."
+    },
+    {
+      "id": "explicacion_buscar",
+      "texto": "Es una caja blanca. Ahí se escribe el nombre de lo que buscas."
+    },
+    {
+      "id": "explicacion_escribir",
+      "texto": "Con el teclado, escribe la palabra zapatillas. Después toca Buscar."
+    },
+    {
+      "id": "explicacion_elegir_producto",
+      "texto": "Mira las fotos. Toca una, la que prefieras. No se compra todavía."
+    },
+    {
+      "id": "explicacion_elegir_talla",
+      "texto": "La talla es el número de tu zapato. Toca ese número."
+    },
+    {
+      "id": "explicacion_agregar",
+      "texto": "El carrito es como el canasto del supermercado. Aún no pagas."
+    },
+    {
+      "id": "explicacion_ir_carrito",
+      "texto": "Ahí ves lo que elegiste antes de pagar."
+    },
+    {
+      "id": "explicacion_pagar",
+      "texto": "Vas a revisar tus datos. Todavía no se cobra nada."
+    },
+    {
+      "id": "explicacion_pagar_banco",
+      "texto": "Te llevo a la página de tu banco. Ahí yo no miro, para cuidar tu clave."
+    },
+    {
+      "id": "explicacion_confirmar",
+      "texto": "Si tu nombre y dirección están bien, toca el botón para terminar."
+    },
+    {
+      "id": "real_inicio",
+      "texto": "Toca la barra blanca de arriba y escribe zapatillas."
+    },
+    {
+      "id": "real_resultados",
+      "texto": "Toca una zapatilla para ver sus detalles."
+    },
+    {
+      "id": "real_producto",
+      "texto": "Baja un poquito la pantalla para elegir tu talla."
+    },
+    {
+      "id": "real_talla",
+      "texto": "Tu talla ya está elegida. Toca Agregar al carrito, el botón celeste."
+    },
+    {
+      "id": "real_carrito",
+      "texto": "Toca el botón azul Continuar, abajo a la derecha."
+    },
+    {
+      "id": "real_pago",
+      "texto": "Cuidado. Aquí está tu pago: revisa el total con calma y nunca compartas tu clave."
+    },
+    {
+      "id": "real_sin_web",
+      "texto": "Para probar la tienda real, abre la demo desde la web."
+    }
+  ]
+}

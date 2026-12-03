@@ -17,7 +17,7 @@
     {
       id: 'abrirTienda',
       texto: 'Toca el ícono de la tienda donde quieres comprar.',
-      explicacion: 'En la pantalla del teléfono hay dibujos con nombres. Toca TiendaFácil o MercadoSur.',
+      explicacion: 'En la pantalla del teléfono hay dibujos con nombres. Toca el que dice TiendaFácil.',
       accionEsperada: 'abrir-tienda'
     },
     {

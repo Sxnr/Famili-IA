@@ -87,7 +87,7 @@
     peticion: 'comprar',       // 'comprar' | 'no_se' | 'seguridad'
     instruccion: null,         // { elemento, permitido, paso } mientras una instrucción está a la vista
     escudoActivo: false, errorActivo: null, mirando: false, respuestaPersona: '',
-    vozActiva: true, vibracionActiva: true, ultimoHablado: '', ultimaExplicacion: '',
+    vozActiva: true, vibracionActiva: true, ultimoHablado: [], ultimaExplicacion: '',
     temporizadorMicrofono: null, ultimaFuente: '', ultimosElementos: [],
     ladoBoton: 'derecha', altoBoton: null
   };
@@ -116,40 +116,18 @@
 
   /* ================= Voz y vibración ================= */
 
-  function elegirVoz() {
-    if (!('speechSynthesis' in window)) return null;
-    const voces = window.speechSynthesis.getVoices();
-    const idioma = (v) => v.lang.replace('_', '-');
-    for (const preferido of ['es-CL', 'es-ES', 'es-MX']) {
-      const voz = voces.find((v) => idioma(v).startsWith(preferido));
-      if (voz) return voz;
-    }
-    return voces.find((v) => idioma(v).startsWith('es')) || null;
-  }
-
   /**
-   * Lee en voz alta. Siempre se llama dentro de un toque de la persona (AYUDA,
-   * una opción o "Está bien"), como exige la política de autoplay de Chrome Android.
+   * Dice una o varias frases. Las frases fijas suenan con la voz Daniela (audio/<id>.ogg);
+   * las dinámicas, con la voz del sistema (ver voz.js). Siempre dentro de un toque de la persona.
    */
-  function hablar(texto) {
-    estado.ultimoHablado = texto;
-    if (!estado.vozActiva || !('speechSynthesis' in window)) return;
-    try {
-      const sintesis = window.speechSynthesis;
-      if (sintesis.speaking || sintesis.pending) sintesis.cancel();
-      const frase = new SpeechSynthesisUtterance(texto);
-      const voz = elegirVoz();
-      if (voz) frase.voice = voz;
-      frase.lang = voz ? voz.lang : 'es-CL';
-      frase.rate = 0.9;
-      sintesis.speak(frase);
-    } catch (error) {
-      // Sin voz disponible: seguimos solo con texto
-    }
+  function hablar(partes) {
+    estado.ultimoHablado = [].concat(partes);
+    if (!estado.vozActiva) return;
+    window.PasoVoz.decir(estado.ultimoHablado);
   }
 
   function callar() {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    window.PasoVoz.detener();
   }
 
   /** Vibración suave. Si el equipo no vibra (o está desactivada), no pasa nada. */
@@ -355,9 +333,31 @@
    *  3. Si ambas chocan: zona reservada fija sobre AYUDA (la app se achica para que
    *     esa zona nunca tape contenido), con la colita hacia el objetivo.
    */
+  /**
+   * Tienda real: la burbuja flota ENCIMA de la captura, junto a la zona (abajo o arriba),
+   * sin taparla y sin mover ni escalar la imagen (no se usa la zona reservada).
+   */
+  function colocarBurbujaSobreCaptura(conversacion, elemento) {
+    const c = ui.contenido.getBoundingClientRect();
+    const ancho = conversacion.offsetWidth;
+    const alto = conversacion.offsetHeight;
+    const boton = ui.btnAyuda.getBoundingClientRect();
+    const r = elemento && elemento.isConnected && !elemento.hidden ? elemento.getBoundingClientRect() : boton;
+    const centroX = r.left + r.width / 2;
+    const left = Math.min(Math.max(centroX - ancho / 2, c.left + MARGEN), c.right - ancho - MARGEN);
+    const colaX = Math.min(Math.max(centroX - left, 28), ancho - 28);
+    const cabeAbajo = r.bottom + COLA + alto <= c.bottom - MARGEN && r !== boton;
+    const top = cabeAbajo ? r.bottom + COLA : Math.max(c.top + MARGEN, r.top - COLA - alto);
+    fijarPosicion(conversacion, top, left, colaX, cabeAbajo ? 'abajo' : 'arriba');
+  }
+
   function colocarBurbuja() {
     const conversacion = ui.tarjeta;
     if (conversacion.hidden) return desactivarReserva();
+    if (estado.tienda && estado.tienda.esCapturaReal) {
+      desactivarReserva();
+      return colocarBurbujaSobreCaptura(conversacion, resolverAncla(anclaActual.ancla));
+    }
     desactivarReserva();
     const { ancla, modo } = anclaActual;
     const elemento = resolverAncla(ancla);
@@ -457,8 +457,11 @@
     const app = estado.tienda;
     const enTienda = Boolean(app && app.esTienda && !ui.pantallaApp.hidden);
     const enPausa = Boolean(enTienda && esDominioProtegido(app.url()));
-    ui.contenido.classList.toggle('con-franja-ayuda', enTienda);
-    ui.btnAyuda.hidden = !enTienda || estado.escudoActivo;
+    // En la tienda real el botón flota sobre la captura: no se reserva franja (la imagen no se mueve)
+    ui.contenido.classList.toggle('con-franja-ayuda', enTienda && !app.esCapturaReal);
+    // Tienda real: mientras la burbuja muestra una instrucción, ella ES el asistente (el botón no queda debajo)
+    const burbujaEnCaptura = Boolean(app && app.esCapturaReal && estado.modo === 'mostrando');
+    ui.btnAyuda.hidden = !enTienda || estado.escudoActivo || burbujaEnCaptura;
     ui.btnAyuda.classList.toggle('btn-ayuda-pausa', enPausa);
     ui.btnAyudaTexto.textContent = enPausa ? 'EN PAUSA' : 'AYUDA';
     ui.btnAyuda.setAttribute('aria-label', enPausa ? 'Paso a Paso en pausa' : 'AYUDA');
@@ -496,6 +499,16 @@
     if (!botonTapaAlgo()) return;
     estado.altoBoton = null;
     aplicarPosicionBoton();
+    // Tienda real: si la zona ocupa todo el ancho, el botón sube justo encima de ella
+    const zona = ui.pagina.querySelector('#real-zona:not([hidden])');
+    if (zona && botonTapaAlgo()) {
+      const c = ui.contenido.getBoundingClientRect();
+      const z = zona.getBoundingClientRect();
+      const alto = ui.btnAyuda.offsetHeight;
+      const arriba = z.top - c.top - alto - 12;
+      estado.altoBoton = Math.round(arriba > 0 ? arriba : z.bottom - c.top + 12);
+      aplicarPosicionBoton();
+    }
   }
 
   function cambiarLadoBoton(lado) {
@@ -866,9 +879,9 @@
     const app = estado.tienda;
     const entrada = (await cargarGuionCapturasReales()).find((p) => p.captura === app.archivoActual());
     if (!entrada || !entrada.texto) return mostrarPausa();
-    estado.modo = 'inactivo';
     const zona = entrada.caja ? app.mostrarZona(entrada.caja) : null;
-    mostrarTarjeta({ texto: entrada.texto, alerta: true, conAcciones: false, ancla: zona || ui.btnAyuda });
+    estado.modo = zona ? 'mostrando' : 'inactivo'; // el botón se aparta mientras se ve el aviso
+    mostrarTarjeta({ texto: entrada.texto, alerta: true, conAcciones: Boolean(zona), ancla: zona || ui.btnAyuda });
     if (zona) resaltar(zona, { variante: 'alerta', enfocar: false });
     hablar(entrada.texto);
   }
@@ -905,6 +918,7 @@
       if (estado.tienda !== app || app.archivoActual() !== archivo) return; // cambió la captura mientras miraba
       const entrada = guion.find((c) => c.captura === archivo);
       if (entrada && entrada.no_enviar_a_ia) datos = null; // por si acaso: esta captura nunca usa la IA
+      if (datos && datos.caja) datos = { ...datos, caja: app.cajaDesdeCaptura(datos.caja) }; // la IA vio solo lo visible
       const respuesta = datos || (entrada && entrada.caja
         ? { tipoMensaje: 'instruccion', paso: entrada.paso, texto: entrada.texto, caja: entrada.caja, confianza: 0.95 }
         : { tipoMensaje: 'instruccion', paso: 'otro', texto: 'Para probar la tienda real, abre la demo desde la web.', caja: null, confianza: 0 });
@@ -914,6 +928,7 @@
       if (respuesta.tipoMensaje !== 'instruccion') return mostrarRespuesta({ ...respuesta, elemento: null });
       if (respuesta.confianza < UMBRAL_CONFIANZA || !respuesta.caja) return ofrecerFamiliar(estado.respuestaPersona);
       const zona = app.mostrarZona(respuesta.caja); // la zona resaltada se vuelve tocable
+      evitarQueElBotonTape();
       mostrarInstruccion({ ...respuesta, elemento: zona, permitido: null }, estado.respuestaPersona);
       estado.respuestaPersona = '';
       // "boton_mover_por_mi": la persona no tiene que deslizar; un toque baja la pantalla por ella
@@ -1023,7 +1038,7 @@
   function repetir() {
     sumarMetrica('repetir');
     if (estado.instruccion && estado.instruccion.elemento) resaltar(estado.instruccion.elemento, { enfocar: false });
-    hablar(estado.ultimoHablado || parte('tarjeta-texto').textContent);
+    hablar(estado.ultimoHablado.length ? estado.ultimoHablado : parte('tarjeta-texto').textContent);
   }
 
   function noEntiendo() {
@@ -1060,7 +1075,7 @@
     estado.modo = 'inactivo';
     // Alerta compacta: en la pasarela el asistente no mira ni desplaza la pantalla
     mostrarTarjeta({ texto: MENSAJES.pausa, alerta: true, conAcciones: false, ancla: ui.btnAyuda });
-    hablar(`Cuidado. ${MENSAJES.pausa}`);
+    hablar(['Cuidado.', MENSAJES.pausa]);
   }
 
   /* ================= Modo escudo (solo si la persona pidió ayuda) ================= */
@@ -1075,7 +1090,7 @@
     colocarBurbuja();
     vibrar(VIBRACION_ESCUDO);
     resaltar(elemento, { variante: 'alerta', enfocar: false });
-    hablar(`${MENSAJES.escudo} No transfieras fuera de la tienda. No entregues claves. Si dudas, llama a un familiar.`);
+    hablar([MENSAJES.escudo, 'No transfieras fuera de la tienda.', 'No entregues claves.', 'Si dudas, llama a un familiar.']);
     parte('btn-escudo-cerrar').focus();
   }
 
@@ -1156,13 +1171,74 @@
     // Una instrucción cuyo elemento ya no está en pantalla se retira en silencio
     if (estado.instruccion && !(estado.instruccion.elemento && estado.instruccion.elemento.isConnected)) {
       estado.instruccion = null;
+      estado.modo = 'inactivo';
       ocultarTarjeta();
       ocultarResaltado();
     }
     // Al salir de la pasarela, la advertencia de pausa ya no corresponde (no hay reactivación)
-    if (!esDominioProtegido(app.url()) && parte('globo') && parte('globo').classList.contains('globo-alerta')) ocultarTarjeta();
+    if (!esDominioProtegido(app.url()) && parte('globo') && parte('globo').classList.contains('globo-alerta')) {
+      estado.modo = 'inactivo';
+      ocultarTarjeta();
+    }
+    // Tienda real: al cambiar de captura, el botón vuelve a su lugar (la zona anterior ya no está)
+    if (app.esCapturaReal && accion === 'siguiente') { estado.altoBoton = null; aplicarPosicionBoton(); }
     actualizarBoton();
     colocarBurbuja();
+  }
+
+  /* ================= Modo "Tienda real" a pantalla completa ================= */
+
+  const COLOR_TEMA = '#1D4ED8';
+  const COLOR_TEMA_REAL = '#FFE600'; // se funde con el amarillo de la captura
+  let pidioPantallaCompleta = false;
+
+  /** Entra o sale del modo: sin chrome simulado (franja, dirección, barra de abajo) y color de barra amarillo. */
+  function aplicarModoReal(activo) {
+    document.body.classList.toggle('modo-real', activo);
+    $('#telefono').classList.toggle('modo-real', activo);
+    const tema = document.querySelector('meta[name="theme-color"]');
+    if (tema) tema.setAttribute('content', activo ? COLOR_TEMA_REAL : COLOR_TEMA);
+    pidioPantallaCompleta = false;
+    if (!activo && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+
+  /** Al primer toque dentro del modo, pantalla completa (si el navegador lo permite). */
+  function pedirPantallaCompleta() {
+    if (pidioPantallaCompleta || !document.body.classList.contains('modo-real')) return;
+    pidioPantallaCompleta = true;
+    const raiz = document.documentElement;
+    if (raiz.requestFullscreen && !document.fullscreenElement) raiz.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+
+  /** Botón "atrás" de Android: vuelve a la captura anterior (o sale del modo en la primera). */
+  function alVolverAtras(evento) {
+    const app = estado.tienda;
+    if (!app || !app.esCapturaReal) return;
+    const s = evento.state;
+    const destino = s && s.sesion === app.sesion && typeof s.capturaReal === 'number' ? s.capturaReal : null;
+    estado.instruccion = null;
+    estado.modo = 'inactivo'; // sin burbuja, AYUDA vuelve a estar a la vista
+    ocultarResaltado();
+    ocultarTarjeta();
+    if (destino === null) return abrirApp('inicio');
+    app.irACaptura(destino);
+  }
+
+  /* Toque largo de 2 s en la esquina superior izquierda: menú discreto (Métricas / Créditos / Salir). */
+  let temporizadorEsquina = null;
+
+  function empezarToqueEsquina() {
+    window.clearTimeout(temporizadorEsquina);
+    temporizadorEsquina = window.setTimeout(abrirMenuDiscreto, 2000);
+  }
+
+  function cancelarToqueEsquina() {
+    window.clearTimeout(temporizadorEsquina);
+  }
+
+  function abrirMenuDiscreto() {
+    $('#creditos').hidden = true;
+    abrirModal($('#menu-discreto'), '#menu-metricas');
   }
 
   /* ================= Apps del teléfono ================= */
@@ -1175,6 +1251,7 @@
     ui.pagina.scrollTop = 0;
     const app = Tiendas.montar(idApp, ui.pagina, alCambiarTienda, { alAbrirApp });
     estado.tienda = app;
+    aplicarModoReal(Boolean(app.esCapturaReal));
     ui.url.hidden = Boolean(app.esInicio); // la pantalla de inicio no tiene dirección
     if (app.esTienda) metricas = { ...metricas, tienda: app.nombre };
     app.iniciar();
@@ -1347,6 +1424,7 @@
   function modalAbierto() {
     if (!ui.metricas.hidden) return ui.metricas;
     if (!ui.ajustes.hidden) return ui.ajustes;
+    if (!$('#menu-discreto').hidden) return $('#menu-discreto');
     return null;
   }
 
@@ -1364,6 +1442,7 @@
 
   function abrirMetricas() {
     if (!ui.ajustes.hidden) ui.ajustes.hidden = true;
+    $('#menu-discreto').hidden = true;
     dibujarMetricas();
     abrirModal(ui.metricas, '#btn-metricas-cerrar');
   }
@@ -1471,17 +1550,29 @@
     $('#btn-vibracion').addEventListener('click', (e) => alternarOpcion(e.currentTarget, 'vibracionActiva', 'Vibración'));
     document.querySelectorAll('.btn-texto').forEach((b) => b.addEventListener('click', () => cambiarTamanoTexto(b)));
     ui.pagina.addEventListener('click', alClicEnPagina, true); // fase de captura: antes que la app
+    document.addEventListener('pointerdown', pedirPantallaCompleta, true);
+    window.addEventListener('popstate', alVolverAtras);
+    const esquina = $('#esquina-secreta');
+    esquina.addEventListener('pointerdown', empezarToqueEsquina);
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((tipo) => esquina.addEventListener(tipo, cancelarToqueEsquina));
+    esquina.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirMenuDiscreto(); } });
+    $('#menu-metricas').addEventListener('click', abrirMetricas);
+    $('#menu-creditos').addEventListener('click', () => { $('#creditos').hidden = false; });
+    $('#menu-salir').addEventListener('click', () => { cerrarModal($('#menu-discreto')); abrirApp('inicio'); });
+    $('#menu-cerrar').addEventListener('click', () => cerrarModal($('#menu-discreto')));
     document.addEventListener('keydown', alPresionarTecla);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', ajustarAlTeclado);
     window.addEventListener('resize', () => {
       ajustarAlTeclado();
       aplicarPosicionBoton(); // también al girar el teléfono
+      if (estado.tienda && estado.tienda.reposicionar) estado.tienda.reposicionar();
       evitarQueElBotonTape();
       colocarBurbuja();
     });
   }
 
   conectarEventos();
+  window.PasoVoz.cargar();
   actualizarFranja();
   registrarServiceWorker();
   revisarCapturaCompartida();
