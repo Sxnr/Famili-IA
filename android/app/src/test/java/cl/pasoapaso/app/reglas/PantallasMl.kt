@@ -7,9 +7,9 @@ object PantallasMl {
         texto: String = "", desc: String = "", pista: String = "", idVista: String = "", clicable: Boolean = false,
         editable: Boolean = false, enfocado: Boolean = false, clave: Boolean = false,
         caja: Caja = Caja(0, 0, 100, 100), padre: String? = null, id: String = "n${++siguiente}",
-        visible: Boolean = true, desplazable: Boolean = false, seleccionado: Boolean = false
+        visible: Boolean = true, desplazable: Boolean = false, seleccionado: Boolean = false, habilitado: Boolean = true
     ) = Nodo(id, texto, desc, pista, idVista, if (editable) "android.widget.EditText" else "android.widget.TextView",
-        clicable, editable, enfocado, clave, caja, padre ?: if (clicable) id else null, visible, desplazable, seleccionado)
+        clicable, editable, enfocado, clave, caja, padre ?: if (clicable) id else null, visible, desplazable, seleccionado, habilitado = habilitado)
 
     fun inicio() = listOf(
         n(texto = "Buscar en Mercado Libre", idVista = "com.mercadolibre:id/search_bar", clicable = true, caja = Caja(40, 120, 900, 220)),
@@ -248,5 +248,72 @@ object PantallasMl {
         n(texto = "59.990", caja = Caja(82, 1750, 400, 1830)),
         n(texto = "Mismo precio en 6 cuotas de $ 9.998", caja = Caja(40, 1840, 900, 1890)),
         n(id = "paginaArriba", desplazable = true, caja = Caja(0, 240, 1080, 2190))
+    ) + barraDeAbajo()
+
+    /** Una talla como en la app real: un botón sin texto con dos hijos ("7" y "39 CL"). */
+    private fun talla(id: String, us: String, cl: String, x: Int, y: Int, visible: Boolean = true, habilitado: Boolean = true) = listOf(
+        n(id = id, clicable = true, caja = Caja(x, y, x + 220, y + 120), visible = visible, habilitado = habilitado),
+        n(texto = us, caja = Caja(x + 20, y + 10, x + 200, y + 60), padre = id, visible = visible, habilitado = habilitado),
+        n(texto = "$cl CL", caja = Caja(x + 20, y + 60, x + 200, y + 110), padre = id, visible = visible, habilitado = habilitado)
+    )
+
+    private fun cabeceraNewBalance() = listOf(
+        n(desc = "Volver", clicable = true, caja = Caja(0, 110, 120, 230)),
+        n(desc = "Compartir", clicable = true, caja = Caja(830, 110, 950, 230)),
+        n(texto = "Nuevo | +100 vendidos", caja = Caja(40, 250, 600, 300)),
+        n(texto = "Zapatillas New Balance 515 Hombre Gris", caja = Caja(40, 320, 1040, 420)),
+        n(texto = "$", caja = Caja(40, 1100, 80, 1180)),
+        n(texto = "79.990", caja = Caja(82, 1100, 400, 1180)),
+        n(texto = "Mismo precio en 6 cuotas de $ 13.331", caja = Caja(40, 1190, 900, 1240))
+    )
+
+    /** (a) "Talla: Elige" bajo en la pantalla, con 7 tallas en una fila horizontal cortada a la derecha. */
+    fun fichaNewBalanceTallasAbajo(agotada: Boolean = false): List<Nodo> {
+        val nombres = listOf("7" to "39", "7.5" to "39.5", "8" to "40", "8.5" to "40.5", "9" to "41", "10" to "42", "10.5" to "42.5")
+        val opciones = nombres.flatMapIndexed { i, (us, cl) ->
+            val x = 40 + i * 240
+            talla("nb$i", us, cl, x, 1780, visible = x + 220 <= 1080, habilitado = !(agotada && i == 1))
+        }
+        return cabeceraNewBalance() + listOf(
+            n(texto = "Talla: Elige", caja = Caja(40, 1690, 400, 1750)),
+            n(texto = "Guía de tallas", clicable = true, caja = Caja(700, 1690, 1040, 1750)),
+            n(id = "filaNb", desplazable = true, caja = Caja(0, 1770, 1080, 1910))
+        ) + opciones + listOf(
+            n(texto = "Llega gratis mañana", caja = Caja(40, 1960, 900, 2020)),
+            n(id = "paginaNb", desplazable = true, caja = Caja(0, 240, 1080, 2190))
+        ) + barraDeAbajo()
+    }
+
+    /** (b) Bajó de más: se ve "Cantidad: 1 (+5 disponibles)" y los botones; las tallas quedaron arriba. */
+    fun fichaNewBalancePasada() = listOf(
+        n(texto = "Llega gratis mañana", caja = Caja(40, 260, 900, 320)),
+        n(id = "cantidad", texto = "Cantidad: 1", clicable = true, caja = Caja(40, 400, 400, 470)),
+        n(texto = "(+5 disponibles)", caja = Caja(420, 400, 760, 470)),
+        n(texto = "Comprar ahora", clicable = true, caja = Caja(40, 560, 1040, 670)),
+        n(id = "agregarNb", texto = "Agregar al carrito", clicable = true, caja = Caja(40, 690, 1040, 800)),
+        n(texto = "Vendido por NEW BALANCE", caja = Caja(40, 900, 900, 960)),
+        n(id = "paginaPasada", desplazable = true, caja = Caja(0, 240, 1080, 2190))
+    ) + barraDeAbajo()
+
+    /** (c)(f) Las tallas y justo debajo la cantidad, con botones. */
+    fun fichaNewBalanceConCantidad(cantidad: Int = 1, talla: String = "Elige") = cabeceraNewBalance().filter { !it.todo.startsWith("Mismo") } + listOf(
+        n(texto = "Talla: $talla", caja = Caja(40, 1260, 400, 1320))
+    ) + talla("c0", "8", "40", 40, 1340) + talla("c1", "9", "41", 280, 1340) + talla("c2", "10", "42", 520, 1340) + listOf(
+        n(id = "cant", texto = "Cantidad:", clicable = true, caja = Caja(40, 1500, 260, 1560)),
+        n(texto = "$cantidad", caja = Caja(270, 1500, 320, 1560), padre = "cant"),
+        n(texto = "(+5 disponibles)", caja = Caja(340, 1500, 700, 1560), padre = "cant"),
+        n(id = "dos", texto = "2", clicable = true, caja = Caja(40, 1580, 140, 1640)),
+        n(texto = "Comprar ahora", clicable = true, caja = Caja(40, 1700, 1040, 1810)),
+        n(id = "agregarCc", texto = "Agregar al carrito", clicable = true, caja = Caja(40, 1830, 1040, 1940)),
+        n(id = "paginaCc", desplazable = true, caja = Caja(0, 240, 1080, 2190))
+    ) + barraDeAbajo()
+
+    /** (d) Dos tallas sin fila desplazable; una agotada. */
+    fun fichaDosTallasUnaAgotada() = cabeceraNewBalance() + listOf(
+        n(texto = "Talla: Elige", caja = Caja(40, 1300, 400, 1360)),
+        n(id = "t40", texto = "40", clicable = true, caja = Caja(40, 1380, 200, 1480)),
+        n(id = "t41", texto = "41", desc = "Agotado", clicable = true, caja = Caja(220, 1380, 380, 1480), habilitado = false),
+        n(id = "t42", texto = "42", clicable = true, caja = Caja(400, 1380, 560, 1480), habilitado = false),
+        n(texto = "Agregar al carrito", clicable = true, caja = Caja(40, 1700, 1040, 1810))
     ) + barraDeAbajo()
 }

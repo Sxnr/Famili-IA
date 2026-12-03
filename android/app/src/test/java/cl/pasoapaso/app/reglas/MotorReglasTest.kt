@@ -10,8 +10,8 @@ import org.junit.Test
 
 class MotorReglasTest {
 
-    private fun evaluar(nodos: List<Nodo>, peticion: Peticion = Peticion.COMPRAR, objetivo: String = "", memoria: Map<String, String> = emptyMap()) =
-        MotorReglas.evaluar(Enmascarador.enmascarar(nodos), peticion, objetivo, memoria)
+    private fun evaluar(nodos: List<Nodo>, peticion: Peticion = Peticion.COMPRAR, objetivo: String = "", memoria: Map<String, String> = emptyMap(), talla: String? = null) =
+        MotorReglas.evaluar(Enmascarador.enmascarar(nodos), peticion, objetivo, memoria, talla)
 
     @Test fun inicio_pide_tocar_el_buscador() {
         val r = evaluar(PantallasMl.inicio())
@@ -313,5 +313,84 @@ class MotorReglasTest {
         assertFalse(Ficha.esOpcionTalla("Categorías"))
         assertTrue(Ficha.esRopaOCalzado("zapatilla"))
         assertFalse(Ficha.esRopaOCalzado("tetera"))
+    }
+
+    /* ===== v5: ficha robusta ===== */
+
+    @Test fun a_tallas_visibles_abajo_pide_tocar_nunca_mas_abajo() {
+        val r = evaluar(PantallasMl.fichaNewBalanceTallasAbajo(), objetivo = "zapatillas new balance")
+        assertEquals("ml_toca_talla", r.fraseId)
+        assertEquals(Accion.ELEGIR_VARIANTE, r.accion)
+        assertNull(r.plantillaId)
+        assertEquals(4, r.opcionesTalla.size)
+        assertEquals(Caja(40, 1780, 980, 1900), r.caja)
+        assertEquals(Caja(0, 1770, 1080, 1910), r.filaTallas)
+        assertTrue(r.ofrecerTalla)
+        assertNotEquals("ml_tallas_abajo", r.fraseId)
+    }
+
+    @Test fun b_cantidad_visible_sin_tallas_nunca_es_talla_1_y_sube() {
+        val r = evaluar(PantallasMl.fichaNewBalancePasada(), objetivo = "zapatillas new balance")
+        assertNotEquals("ml_talla_unica", r.plantillaId)
+        assertNull(r.valores["talla"])
+        assertEquals(Accion.SUBIR, r.accion)
+        assertEquals("ml_tallas_arriba", r.fraseId)
+    }
+
+    @Test fun c_la_cantidad_no_entra_al_grupo_de_tallas() {
+        val pantalla = PantallasMl.fichaNewBalanceConCantidad()
+        val r = evaluar(pantalla, objetivo = "zapatillas")
+        assertEquals(3, r.opcionesTalla.size)
+        val cantidad = pantalla.filter { it.id == "cant" || it.id == "dos" }.map { it.caja }
+        assertTrue(r.opcionesTalla.none { o -> cantidad.any { it.seCruzaCon(o) } })
+        assertEquals(Ficha.Bloque.CANTIDAD, Ficha.bloqueDe(pantalla.first { it.id == "dos" }, pantalla))
+        assertEquals(Ficha.Bloque.TALLA, Ficha.bloqueDe(pantalla.first { it.id == "c1" }, pantalla))
+    }
+
+    @Test fun d_la_talla_agotada_no_se_ofrece() {
+        val r = evaluar(PantallasMl.fichaDosTallasUnaAgotada(), objetivo = "zapatillas")
+        assertEquals(1, r.opcionesTalla.size)
+        assertEquals("ml_talla_unica", r.plantillaId)
+        assertEquals("40", r.valores["talla"])
+        val fila = evaluar(PantallasMl.fichaNewBalanceTallasAbajo(agotada = true), objetivo = "zapatillas")
+        assertEquals(3, fila.opcionesTalla.size)
+        assertFalse(fila.opcionesTalla.contains(Caja(280, 1780, 500, 1900)))
+    }
+
+    @Test fun e_dime_tu_talla_resalta_solo_esa() {
+        val r = evaluar(PantallasMl.fichaNewBalanceConCantidad(), objetivo = "zapatillas", talla = "41")
+        assertEquals("ml_tu_talla_aqui", r.plantillaId)
+        assertEquals("c1", r.nodoId)
+        assertEquals(Caja(280, 1340, 500, 1460), r.caja)
+        val no = evaluar(PantallasMl.fichaDosTallasUnaAgotada(), objetivo = "zapatillas", talla = "41")
+        assertEquals("ml_tu_talla_no", no.plantillaId)
+        val fuera = evaluar(PantallasMl.fichaNewBalanceTallasAbajo(), objetivo = "zapatillas", talla = "42")
+        assertEquals(Accion.MAS_TALLAS, fuera.accion)
+        assertEquals("ml_mas_tallas", fuera.fraseId)
+    }
+
+    @Test fun f_cantidad_2_al_confirmar_avisa() {
+        val r = evaluar(PantallasMl.fichaNewBalanceConCantidad(cantidad = 2, talla = "41"), objetivo = "zapatillas")
+        assertEquals(EstadoMl.PRODUCTO_LISTO, r.estado)
+        assertEquals("agregarCc", r.nodoId)
+        assertEquals(listOf("ml_cantidad_varias"), r.avisos)
+        assertEquals("2", r.valores["cantidad"])
+        val uno = evaluar(PantallasMl.fichaNewBalanceConCantidad(cantidad = 1, talla = "41"), objetivo = "zapatillas")
+        assertTrue(uno.avisos.isEmpty())
+        assertEquals("talla 41", uno.valores["elegido"])
+    }
+
+    @Test fun g_la_burbuja_nunca_tapa_el_objetivo() {
+        val objetivos = listOf(Caja(40, 200, 1040, 320), Caja(40, 1100, 1040, 1250), Caja(40, 1900, 1040, 2050), Caja(40, 1780, 980, 1900))
+        for (o in objetivos) for (alto in listOf(500, 900, 1600)) {
+            val l = Colocacion.calcular(2340, 80, 2180, o, alto, 260)
+            assertFalse("tapa $o con $alto", Colocacion.tapa(l, o))
+            assertTrue(l.y >= 80 || l.alto == 0)
+        }
+        assertFalse(Colocacion.calcular(2340, 80, 2180, objetivos[2], 500, 260).debajo)
+        assertTrue(Colocacion.calcular(2340, 80, 2180, objetivos[0], 500, 260).debajo)
+        val precio = Caja(40, 1100, 400, 1180)
+        val l = Colocacion.calcular(2340, 80, 2180, Caja(40, 1300, 1040, 1420), 500, 260, evitar = listOf(precio))
+        assertFalse(Colocacion.tapa(l, precio))
     }
 }

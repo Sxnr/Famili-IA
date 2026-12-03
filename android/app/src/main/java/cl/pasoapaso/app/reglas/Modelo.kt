@@ -38,7 +38,9 @@ data class Nodo(
     /** isSelected() o isChecked(): la opción está marcada (p. ej. la talla elegida). */
     val seleccionado: Boolean = false,
     /** stateDescription ("Seleccionado"), ya enmascarado. */
-    val estado: String = ""
+    val estado: String = "",
+    /** isEnabled(): una talla agotada suele venir deshabilitada. */
+    val habilitado: Boolean = true
 ) {
     /** Todo lo legible del nodo, para buscar palabras. */
     val todo: String get() = listOf(texto, descripcion, pista).filter { it.isNotBlank() }.joinToString(" ")
@@ -59,7 +61,7 @@ enum class TipoResultado { INSTRUCCION, PAUSA_PAGO, ALERTA_ESTAFA, SIN_RESOLVER 
 enum class EstadoMl { INICIO, ESCRIBIENDO, RESULTADOS, BUSQUEDA_DISTINTA, PRODUCTO_VARIANTE, PRODUCTO_LISTO, PRODUCTO_BAJAR, CARRITO, PAGO, SOSPECHOSO, DESCONOCIDO }
 
 /** Qué hace la persona con la instrucción. BAJAR/SUBIR ofrecen "Bajar por mí" (solo desplaza). */
-enum class Accion { TOCAR, BAJAR, SUBIR, ESCRIBIR, ATRAS, ELEGIR_VARIANTE, NINGUNA;
+enum class Accion { TOCAR, BAJAR, SUBIR, ESCRIBIR, ATRAS, ELEGIR_VARIANTE, MAS_TALLAS, NINGUNA;
 
     companion object {
         fun desde(clave: String?): Accion = when (clave?.lowercase()) {
@@ -98,5 +100,11 @@ data class Resultado(
     /** Ficha: lo ya elegido ("talla 43, color Negro"), para el diagnóstico. */
     val resumen: String = "",
     /** Frase (plantilla) que va ANTES de la instrucción, p. ej. la respuesta de "¿Esto es seguro?". */
-    val antesId: String? = null
+    val antesId: String? = null,
+    /** Ficha: la fila (desplazable) de tallas, para "Mostrar más tallas". */
+    val filaTallas: Caja? = null,
+    /** Ficha: ofrecer "Dime tu talla" (la primera vez que hay que elegirla). */
+    val ofrecerTalla: Boolean = false,
+    /** Frases cortas que van debajo (p. ej. el aviso de cantidad), como plantillas. */
+    val avisos: List<String> = emptyList()
 )

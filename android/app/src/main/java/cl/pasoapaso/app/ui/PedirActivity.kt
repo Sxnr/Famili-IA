@@ -39,7 +39,10 @@ class PedirActivity : AppCompatActivity() {
     private val reconocer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resultado ->
         val dicho = resultado.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
         if (!dicho.isNullOrBlank()) {
-            campo.setText(dicho.take(60))
+            // En modo talla solo el número ("talla cuarenta y uno" → el reconocedor da "41")
+            val valor = if (intent.getStringExtra(EXTRA_MODO) == MODO_TALLA)
+                Regex("\\d{1,2}([.,]5)?").find(dicho)?.value?.replace(',', '.') ?: dicho.take(6) else dicho.take(60)
+            campo.setText(valor)
             campo.setSelection(campo.text.length)
         } else {
             campo.hint = Frases.texto("pedir_no_escuche")
@@ -51,6 +54,7 @@ class PedirActivity : AppCompatActivity() {
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
         Frases.cargar(this)
+        val talla = intent.getStringExtra(EXTRA_MODO) == MODO_TALLA
         val raiz = FrameLayout(this).apply {
             setBackgroundColor(0x59000000) // oscurece un poco Mercado Libre detrás
             setOnClickListener { responder(null) } // tocar fuera de la tarjeta = Cancelar
@@ -65,7 +69,7 @@ class PedirActivity : AppCompatActivity() {
             }
         }
         tarjeta.addView(TextView(this).apply {
-            text = Frases.texto("que_comprar")
+            text = Frases.texto(if (talla) "cual_es_tu_talla" else "que_comprar")
             setTextColor(MARINO)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             typeface = Typeface.DEFAULT_BOLD
@@ -75,12 +79,14 @@ class PedirActivity : AppCompatActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             setTextColor(TINTA)
             setHintTextColor(0xFF4B5563.toInt())
-            hint = "Por ejemplo: pantalón"
-            contentDescription = "Qué quieres comprar"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = if (talla) "Por ejemplo: 41" else "Por ejemplo: pantalón"
+            contentDescription = if (talla) "Cuál es tu talla" else "Qué quieres comprar"
+            // La talla: teclado de números (con punto para 7.5)
+            inputType = if (talla) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_DONE
             minHeight = dpi(60)
-            filters = arrayOf(android.text.InputFilter.LengthFilter(60))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(if (talla) 6 else 60))
             setText(intent.getStringExtra(EXTRA_ACTUAL).orEmpty())
             setSelection(text.length)
             setOnEditorActionListener { _, accion, _ ->
@@ -120,7 +126,7 @@ class PedirActivity : AppCompatActivity() {
         val pedido = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-CL")
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, Frases.texto("pedir_dime").trimEnd('.'))
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, Frases.texto(if (intent.getStringExtra(EXTRA_MODO) == MODO_TALLA) "pedir_dime_talla" else "pedir_dime").trimEnd('.'))
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         try { reconocer.launch(pedido) } catch (error: Exception) { campo.requestFocus(); mostrarTeclado() }
     }
@@ -172,6 +178,9 @@ class PedirActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_VOZ = "voz"
         const val EXTRA_ACTUAL = "actual"
+        /** "talla": pide la talla con teclado de números ("¿Cuál es tu talla?"). */
+        const val EXTRA_MODO = "modo"
+        const val MODO_TALLA = "talla"
         private const val MARINO = 0xFF0B2545.toInt()
         private const val AZUL = 0xFF1D4ED8.toInt()
         private const val TINTA = 0xFF1F2937.toInt()

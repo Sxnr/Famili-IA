@@ -42,16 +42,18 @@ object Captura {
         val pendientes = ArrayDeque<Pair<AccessibilityNodeInfo, String?>>()
         pendientes.addLast(raiz to null)
         val caja = Rect()
+        val pantalla = Rect().also { raiz.getBoundsInScreen(it) }
         var contador = 0
         while (pendientes.isNotEmpty()) {
             val (nodo, clicableAncestro) = pendientes.removeFirst()
             try {
-                val visible = nodo.isVisibleToUser
+                nodo.getBoundsInScreen(caja)
+                // Visible si Android lo dice, o si sus bounds están dentro de la pantalla (aunque estén bajos)
+                val visible = nodo.isVisibleToUser || (!caja.isEmpty && pantalla.contains(caja))
                 contador += 1
                 val id = "n$contador"
                 val clicable = nodo.isClickable || nodo.isLongClickable
                 val idClicable = if (clicable) id else clicableAncestro
-                nodo.getBoundsInScreen(caja)
                 val texto = nodo.text?.toString().orEmpty()
                 val descripcion = nodo.contentDescription?.toString().orEmpty()
                 val pista = nodo.hintText?.toString().orEmpty()
@@ -76,7 +78,8 @@ object Captura {
                             visible = visible,
                             desplazable = desplazable,
                             seleccionado = nodo.isSelected || (nodo.isCheckable && nodo.isChecked),
-                            estado = Enmascarador.enmascararTexto(nodo.stateDescription?.toString().orEmpty().take(40))
+                            estado = Enmascarador.enmascararTexto(nodo.stateDescription?.toString().orEmpty().take(40)),
+                            habilitado = nodo.isEnabled
                         )
                     )
                 }

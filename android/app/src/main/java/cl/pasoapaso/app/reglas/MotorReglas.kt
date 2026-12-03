@@ -44,7 +44,7 @@ object MotorReglas {
         Regex("devolucion gratis|compra protegida"), Regex("^descripcion$|caracteristicas del producto"), Regex("^stock disponible|^cantidad")
     )
 
-    fun evaluar(nodos: List<Nodo>, peticion: Peticion, objetivo: String = "", memoria: Map<String, String> = emptyMap()): Resultado {
+    fun evaluar(nodos: List<Nodo>, peticion: Peticion, objetivo: String = "", memoria: Map<String, String> = emptyMap(), tallaPersona: String? = null): Resultado {
         val visibles = nodos.filter { it.visible }
         val textos = visibles.map { normalizar(it.todo) }
         val obj = Objetivo.limpio(objetivo)
@@ -62,7 +62,7 @@ object MotorReglas {
         if (peticion == Peticion.SEGURIDAD) {
             // "¿Esto es seguro?" en una ficha: responde por la tienda visible y da el paso siguiente
             if (pareceFicha(visibles, textos)) {
-                val paso = Ficha.evaluar(nodos, obj, memoria)
+                val paso = Ficha.evaluar(nodos, obj, memoria, tallaPersona)
                 val vendedor = Ficha.vendedor(visibles)
                 return paso.copy(antesId = if (vendedor != null) "ml_seguro_tienda" else "ml_seguro_ficha",
                     valores = paso.valores + ("vendedor" to (vendedor ?: "")))
@@ -92,7 +92,7 @@ object MotorReglas {
         val senalesFicha = SENALES_FICHA.count { r -> textos.any { r.containsMatchIn(it) } }
 
         // 5. Producto con el botón a la vista: variantes (talla primero), lo ya elegido y Agregar al carrito
-        if ((agregar != null || comprarAhora != null) && !carritosChicos) return Ficha.evaluar(nodos, obj, memoria)
+        if ((agregar != null || comprarAhora != null) && !carritosChicos) return Ficha.evaluar(nodos, obj, memoria, tallaPersona)
 
         // 6. Resultados ANTES que inicio: el buscador tiene la consulta (o coincide con el objetivo),
         //    o la pantalla tiene 3+ señales de lista. Nunca se confunde con el inicio.
@@ -119,7 +119,7 @@ object MotorReglas {
         }
 
         // 8. Ficha con los botones fuera de la pantalla: una variante visible sin elegir, o "baja un poco"
-        if (esFicha) return Ficha.evaluar(nodos, obj, memoria)
+        if (esFicha) return Ficha.evaluar(nodos, obj, memoria, tallaPersona)
 
         // 9. Inicio: el buscador con el placeholder "Buscar en Mercado Libre" y sin lista de resultados
         if (senalesResultados < 3) buscarPlaceholder(visibles)?.let {

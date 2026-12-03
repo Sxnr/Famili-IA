@@ -22,6 +22,7 @@ import android.widget.TextView
 import cl.pasoapaso.app.datos.Frases
 import cl.pasoapaso.app.datos.Preferencias
 import cl.pasoapaso.app.reglas.Caja
+import cl.pasoapaso.app.reglas.Colocacion
 import kotlin.math.abs
 
 /**
@@ -51,6 +52,10 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         fun alElegirVes(clave: String)
         /** Vuelve a marcar el grupo de tallas. */
         fun cambiarTalla()
+        /** Desliza SOLO la fila de tallas (no la página). */
+        fun mostrarMasTallas()
+        /** "Dime tu talla": la persona la dice o la escribe (solo para esta sesión). */
+        fun pedirTalla()
         fun alTocarFuera()
     }
 
@@ -275,7 +280,7 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
     fun mostrarInstruccion(
         texto: String, caja: Caja?, tono: Tono = Tono.ASISTENTE, extras: List<String> = emptyList(),
         conCambiar: Boolean = true, conFamiliar: Boolean = false, conBuscar: Boolean = false, evitar: List<Caja> = emptyList(),
-        desplazar: Boolean? = null, conCambiarTalla: Boolean = false
+        desplazar: Boolean? = null, conCambiarTalla: Boolean = false, masTallas: Boolean = false, conDimeTalla: Boolean = false
     ) {
         cancelarPendiente()
         val alerta = tono == Tono.ALERTA
@@ -294,6 +299,12 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
                 minHeight = contexto.dpi(60); minimumHeight = contexto.dpi(60)
             }, separado(12))
         }
+        // "Mostrar más tallas": desliza la fila de tallas hacia la izquierda (solo esa fila)
+        if (masTallas && !alerta) {
+            contenido.addView(Piezas.boton(contexto, "⇠  " + Frases.texto("mostrar_mas_tallas"), BLANCO, AZUL, acciones::mostrarMasTallas, 20f).apply {
+                minHeight = contexto.dpi(60); minimumHeight = contexto.dpi(60)
+            }, separado(12))
+        }
         val controles = ArrayList<View>()
         if (conBuscar && !alerta) controles += Piezas.control(contexto, "🔍", "Sí, buscar", tinta, letra, acciones::buscarObjetivo)
         controles += Piezas.control(contexto, "🔊", "Repetir", tinta, letra, acciones::repetir)
@@ -302,10 +313,18 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         if (conCambiar && !alerta) controles += Piezas.control(contexto, "↻", "Cambiar", tinta, letra, acciones::cambiarObjetivo)
         contenido.addView(Piezas.fila(contexto, *controles.toTypedArray()), separado(12))
         if (conCambiarTalla && !alerta) contenido.addView(Piezas.secundario(contexto, Frases.texto("cambiar_talla"), letra, acciones::cambiarTalla), separado(6))
+        if (conDimeTalla && !alerta) contenido.addView(Piezas.secundario(contexto, "🎤 " + Frases.texto("dime_tu_talla"), letra, acciones::pedirTalla), separado(6))
         // "Llamar a un familiar" ya no es respuesta: solo un botón chico tras 3 pedidos sin avance
         if (conFamiliar) contenido.addView(Piezas.secundario(contexto, "📞 Llamar a un familiar", letra, acciones::llamarFamiliar), separado(6))
         resaltar(caja, alerta)
-        mostrarBurbuja(contenido, tono, caja, evitar = evitar)
+        // Si no cabe sin tapar lo que pide tocar: la versión compacta (el mensaje + Repetir y Ocultar)
+        val compacto = if (caja != null && !alerta) columna().apply {
+            addView(Piezas.mensaje(contexto, cuerpo, letra))
+            addView(Piezas.fila(contexto,
+                Piezas.control(contexto, "🔊", "Repetir", tinta, letra, acciones::repetir),
+                Piezas.control(contexto, "✕", "Ocultar", tinta, letra, acciones::ocultar)), separado(8))
+        } else null
+        mostrarBurbuja(contenido, tono, caja, evitar = evitar, compacto = compacto)
     }
 
     /** Burbuja corta junto al botón ("Si necesitas más ayuda, toca AYUDA."). Se va sola o al tocar fuera. */
@@ -353,7 +372,7 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
     @SuppressLint("ClickableViewAccessibility")
     private fun mostrarBurbuja(
         contenido: LinearLayout, tono: Tono, caja: Caja?, breve: Boolean = false, evitar: List<Caja> = emptyList(),
-        ancho: Int? = null, escribiendo: Boolean = false
+        ancho: Int? = null, escribiendo: Boolean = false, compacto: LinearLayout? = null
     ) {
         principal.removeCallbacks(cerrarBreve)
         val vieneDeEscribir = burbujaEsEscribiendo
@@ -363,7 +382,9 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         val m = margenes()
         val margen = contexto.dpi(12)
         val anchoBurbuja = ancho ?: minOf((pantalla.width() * 0.86f).toInt(), pantalla.width() - m.left - m.right - margen * 2)
-        val fondo = FondoBurbuja(contexto, if (tono == Tono.ALERTA) AMBAR else AZUL)
+        val fondoLleno = FondoBurbuja(contexto, if (tono == Tono.ALERTA) AMBAR else AZUL)
+        var fondo = fondoLleno
+        val fondoCompacto = FondoBurbuja(contexto, AZUL)
         if (!escribiendo) diagnostico?.let { contenido.addView(Piezas.diagnostico(contexto, it, if (tono == Tono.ALERTA) TINTA else BLANCO), separado(10)) }
         if (!escribiendo) diagnostico = null
         val desplazable = ScrollView(contexto).apply { isFillViewport = false; addView(contenido) }
@@ -372,6 +393,9 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
             addView(desplazable)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val marcoCompacto = compacto?.let { c ->
+            FrameLayout(contexto).apply { background = fondoCompacto; addView(c); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         }
         // La burbuja de la persona va al lado contrario de la colita, alineada a la derecha
         val textoPersona = if (escribiendo) null else persona.also { persona = null }
@@ -396,38 +420,59 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
                     View.MeasureSpec.makeMeasureSpec(pantalla.height(), View.MeasureSpec.AT_MOST))
                 return envoltorio.measuredHeight
             }
-            // Primero se decide el lado (con la colita abajo) para ordenar la burbuja de la persona
-            envoltorio.removeAllViews()
-            envoltorio.addView(marco, LinearLayout.LayoutParams(anchoBurbuja, ViewGroup.LayoutParams.WRAP_CONTENT))
-            var alto = medir()
-            val espacioAbajo = abajoLibre - ancla.bottom
-            val espacioArriba = ancla.top - arribaLibre
-            val debajo = caja != null && (espacioAbajo >= alto || espacioAbajo > espacioArriba)
-            if (vistaPersona != null) {
-                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.END
-                    if (debajo) topMargin = contexto.dpi(8) else bottomMargin = contexto.dpi(8)
-                }
-                (vistaPersona.parent as? ViewGroup)?.removeView(vistaPersona)
-                if (debajo) envoltorio.addView(vistaPersona, lp) else envoltorio.addView(vistaPersona, 0, lp)
-                vistaPersona.maxWidth = (anchoBurbuja * 0.8f).toInt()
+            fondo = fondoLleno
+            fun ponerCola(f: FondoBurbuja, mc: FrameLayout, arriba: Boolean) {
+                f.conCola = true; f.colaArriba = arriba
+                val r = Rect(); f.getPadding(r); mc.setPadding(r.left, r.top, r.right, r.bottom)
             }
-            fondo.colaArriba = debajo
-            val r = Rect(); fondo.getPadding(r); marco.setPadding(r.left, r.top, r.right, r.bottom)
-            alto = medir()
-            val disponible = if (debajo) espacioAbajo else espacioArriba
-            var altoFinal = minOf(alto, disponible.coerceAtLeast(contexto.dpi(160)))
-            var y = if (debajo) ancla.bottom else (ancla.top - altoFinal).coerceAtLeast(arribaLibre)
+            fun armar(mc: FrameLayout, debajo: Boolean) {
+                envoltorio.removeAllViews()
+                (mc.parent as? ViewGroup)?.removeView(mc)
+                envoltorio.addView(mc, LinearLayout.LayoutParams(anchoBurbuja, ViewGroup.LayoutParams.WRAP_CONTENT))
+                if (vistaPersona != null) {
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        gravity = Gravity.END
+                        if (debajo) topMargin = contexto.dpi(8) else bottomMargin = contexto.dpi(8)
+                    }
+                    (vistaPersona.parent as? ViewGroup)?.removeView(vistaPersona)
+                    if (debajo) envoltorio.addView(vistaPersona, lp) else envoltorio.addView(vistaPersona, 0, lp)
+                    vistaPersona.maxWidth = (anchoBurbuja * 0.8f).toInt()
+                }
+            }
+            var alto: Int
+            var altoFinal: Int
+            var y: Int
             var x = (ancla.centerX() - anchoBurbuja / 2).coerceIn(m.left + margen, pantalla.width() - m.right - margen - anchoBurbuja)
-            // Pausa / alerta: no tapar el total ni "Pagar y finalizar" → arriba del todo, sin colita
-            if (evitarRects.any { Rect.intersects(it, Rect(x, y, x + anchoBurbuja, y + altoFinal)) }) {
-                fondo.conCola = false
-                marco.setPadding(contexto.dpi(16), contexto.dpi(16), contexto.dpi(16), contexto.dpi(16))
+            if (caja != null) {
+                // Objetivo abajo → burbuja ARRIBA; objetivo arriba → ABAJO. Nunca encima de él ni del precio.
+                ponerCola(fondo, marco, false); armar(marco, false)
+                val altoLleno = medir()
+                val altoChico = marcoCompacto?.let { ponerCola(fondoCompacto, it, false); armar(it, false); medir() } ?: altoLleno
+                val lugar = Colocacion.calcular(pantalla.height(), arribaLibre, abajoLibre, caja, altoLleno, altoChico,
+                    margen = contexto.dpi(2), evitar = evitar.filter { !it.vacia })
+                val usarCompacto = lugar.compactar && marcoCompacto != null
+                if (usarCompacto) fondo = fondoCompacto
+                val elegido = if (usarCompacto) marcoCompacto!! else marco
+                ponerCola(fondo, elegido, lugar.debajo); armar(elegido, lugar.debajo)
                 alto = medir()
-                val libreArriba = (evitarRects.minOf { it.top } - arribaLibre - margen)
-                altoFinal = minOf(alto, libreArriba.coerceAtLeast(contexto.dpi(160)))
-                y = arribaLibre
-                x = (pantalla.width() - anchoBurbuja) / 2
+                altoFinal = minOf(alto, lugar.alto.coerceAtLeast(1))
+                y = lugar.y
+            } else {
+                ponerCola(fondo, marco, false); armar(marco, false)
+                alto = medir()
+                val espacioArriba = ancla.top - arribaLibre
+                altoFinal = minOf(alto, espacioArriba.coerceAtLeast(contexto.dpi(160)))
+                y = (ancla.top - altoFinal).coerceAtLeast(arribaLibre)
+                // Pausa / alerta: no tapar el total ni "Pagar y finalizar" → arriba del todo, sin colita
+                if (evitarRects.any { Rect.intersects(it, Rect(x, y, x + anchoBurbuja, y + altoFinal)) }) {
+                    fondo.conCola = false
+                    marco.setPadding(contexto.dpi(16), contexto.dpi(16), contexto.dpi(16), contexto.dpi(16))
+                    alto = medir()
+                    val libreArriba = (evitarRects.minOf { it.top } - arribaLibre - margen)
+                    altoFinal = minOf(alto, libreArriba.coerceAtLeast(contexto.dpi(160)))
+                    y = arribaLibre
+                    x = (pantalla.width() - anchoBurbuja) / 2
+                }
             }
             p.height = if (altoFinal < alto) altoFinal else WindowManager.LayoutParams.WRAP_CONTENT
             p.y = y

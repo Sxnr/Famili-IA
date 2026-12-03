@@ -468,6 +468,46 @@
     {
       "id": "ml_explicacion_general",
       "texto": "Mira el borde azul en la pantalla. Toca justo ahí, con calma."
+    },
+    {
+      "id": "ml_tu_talla_aqui",
+      "texto": "Tu talla {talla} está aquí. Tócala."
+    },
+    {
+      "id": "ml_tu_talla_no",
+      "texto": "Tu talla {talla} no está disponible en este producto. Puedes volver y elegir otro."
+    },
+    {
+      "id": "ml_mas_tallas",
+      "texto": "Desliza la fila de tallas hacia la izquierda para ver más."
+    },
+    {
+      "id": "mostrar_mas_tallas",
+      "texto": "Mostrar más tallas"
+    },
+    {
+      "id": "dime_tu_talla",
+      "texto": "Dime tu talla"
+    },
+    {
+      "id": "cual_es_tu_talla",
+      "texto": "¿Cuál es tu talla?"
+    },
+    {
+      "id": "pedir_dime_talla",
+      "texto": "Dime tu talla, por ejemplo cuarenta y uno."
+    },
+    {
+      "id": "ml_tallas_arriba",
+      "texto": "Las tallas están un poco más arriba."
+    },
+    {
+      "id": "ml_toca_etiqueta_talla",
+      "texto": "Toca donde dice Talla para ver las tallas."
+    },
+    {
+      "id": "ml_cantidad_varias",
+      "texto": "Vas a comprar {cantidad} unidades. Si quieres solo una, toca Cantidad y elige 1."
     }
   ]
 }
