@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const fs = require('fs');
 const path = require('path');
 
-const url = process.argv[2] || 'https://sxnr.github.io/hackaton/';
+const url = process.argv[2] || 'https://sxnr.github.io/Famili-IA/';
 QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#1F1F1F', light: '#FFFFFF' } })
   .then((svg) => {
     fs.writeFileSync(path.join(__dirname, '..', 'qr-pages.svg'), svg);

@@ -6,7 +6,7 @@
 
 **Famili-IA** (*Paso a Paso*) es una **app móvil** (PWA instalable, y ahora también [app Android nativa](ANDROID.md)) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
 
-**Ábrela en el celular:** en tu dominio de Vercel (la demo está en <https://hackaton-three-psi.vercel.app>). La versión de GitHub Pages <https://sxnr.github.io/hackaton/> funciona con el respaldo local, sin IA.
+**Ábrela en el celular:** en tu dominio de Vercel (la demo está en <https://hackaton-three-psi.vercel.app>). La versión de GitHub Pages <https://sxnr.github.io/Famili-IA/> funciona con el respaldo local, sin IA.
 
 ![Código QR para abrir Famili-IA en el celular](qr-pages.svg)
 
@@ -67,7 +67,7 @@ La franja superior dice **"IA real"** o **"IA de respaldo"** según de dónde vi
 La app es estática (está en la raíz) y la IA vive en la función serverless **`/api/ayuda.js`**, en el **mismo dominio**. Por defecto usa **Google Gemini** (`gemini-3.8-flash`, el Flash estable más reciente con visión). La clave **nunca** está en el repositorio ni en el front-end.
 
 1. **Crea la clave de Gemini.** En <https://aistudio.google.com>, entra con tu cuenta de Google, toca **Get API key → Create API key**, elige o crea un proyecto de Google Cloud y copia la clave. Empieza con `AIza…`. No la pegues en ningún archivo.
-2. **Entra a <https://vercel.com>** con **Continue with GitHub**, usando la cuenta dueña de `Sxnr/hackaton`.
+2. **Entra a <https://vercel.com>** con **Continue with GitHub**, usando la cuenta dueña de `Sxnr/Famili-IA`.
 3. Elige **Add New… → Project**, busca **hackaton** y toca **Import**. Si el proyecto ya existe, salta al paso 5.
 4. En **Configure Project**:
    - **Framework Preset:** **Other**.
@@ -187,7 +187,7 @@ La carpeta `android/` tiene la app nativa **Famili-IA** para Android 11 o superi
 
 ## Instalar en Android
 
-1. Abre <https://sxnr.github.io/hackaton/> en **Chrome** (o escanea el QR).
+1. Abre <https://sxnr.github.io/Famili-IA/> en **Chrome** (o escanea el QR).
 2. Toca **⋮** y elige **"Agregar a pantalla principal"** (o **"Instalar app"**).
 3. Abre el ícono azul **AYUDA**. Se ve a pantalla completa y funciona sin internet, con el respaldo local.
 
@@ -285,5 +285,5 @@ Se usaron del repositorio [affaan-m/ecc](https://github.com/affaan-m/ecc):
 ## Otras formas de abrirla
 
 - **Vercel**, la recomendada: con IA real (ver arriba).
-- **GitHub Pages:** <https://sxnr.github.io/hackaton/> funciona completa con el **respaldo local**, porque Pages no ejecuta `/api`. Se activa en **Settings → Pages → Deploy from a branch → `main` / `(root)` → Save**.
+- **GitHub Pages:** <https://sxnr.github.io/Famili-IA/> funciona completa con el **respaldo local**, porque Pages no ejecuta `/api`. Se activa en **Settings → Pages → Deploy from a branch → `main` / `(root)` → Save**.
 - **Doble clic en `index.html`:** funciona con el respaldo local, salvo el modo tienda real.

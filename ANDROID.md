@@ -30,7 +30,7 @@ cd android && gradle testDebugUnitTest assembleDebug
 
 ## 2. Descargar e instalar en el celular
 
-1. En el celular, abre `https://github.com/Sxnr/hackaton/releases` en Chrome.
+1. En el celular, abre `https://github.com/Sxnr/Famili-IA/releases` en Chrome.
 2. Abre el Release más nuevo (**Famili-IA N**) y toca **PasoAPaso-N.apk** en "Assets".
 3. Chrome pregunta si quieres permitir la instalación desde esta fuente. Toca **Configuración → Permitir de esta fuente** y vuelve atrás.
 4. Toca **Instalar**. Si aparece **Play Protect** ("App no reconocida"), toca **Más detalles → Instalar de todas formas**. Es normal: la app no viene de Play Store.
