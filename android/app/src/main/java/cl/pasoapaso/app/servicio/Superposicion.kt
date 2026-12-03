@@ -224,8 +224,8 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         if (alerta) contenido.addView(Piezas.mensaje(contexto, "⚠ Cuidado", letra, 24f))
         contenido.addView(Piezas.mensaje(contexto, texto, letra))
         extras.forEach { contenido.addView(Piezas.mensaje(contexto, "• $it", letra, 20f), separado(6)) }
-        val fondo = if (alerta) BLANCO else BLANCO
-        val tinta = if (alerta) NARANJO else AZUL
+        val fondo = BLANCO
+        val tinta = if (alerta) NARANJO else AZUL // en la alerta: letra naranja sobre blanco (contraste 5:1)
         val repetir = Piezas.boton(contexto, "Repetir", fondo, tinta, acciones::repetir)
         val noEntiendo = Piezas.boton(contexto, "No entiendo", fondo, tinta, acciones::noEntiendo)
         val ocultar = Piezas.boton(contexto, "Ocultar", fondo, tinta, acciones::ocultar)

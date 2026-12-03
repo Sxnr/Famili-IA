@@ -51,7 +51,6 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     private var fraseActual: String? = null
     private var textoActual: String? = null
     private var explicacionActual: String? = null
-    private var extrasActuales: List<String> = emptyList()
 
     private val vigilar = object : Runnable {
         override fun run() {
@@ -330,7 +329,6 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         prefs.sumar(Preferencias.M_ALERTAS)
         vibrar(VIBRACION_ALERTA)
         fraseActual = fraseId; textoActual = if (fraseId == null) texto else null; explicacionActual = null
-        extrasActuales = reglas
         superposicion.mostrarInstruccion(texto, null, Superposicion.Tono.ALERTA, reglas.map(Frases::texto), conCambiar = false)
         val primera = if (fraseId != null) Voz.Parte.Frase(fraseId) else Voz.Parte.Texto(texto)
         voz.decir(listOf(primera) + reglas.map { Voz.Parte.Frase(it) })
@@ -338,7 +336,6 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
 
     private fun decir(id: String) {
         voz.lenta = prefs.vozLenta
-        extrasActuales = emptyList()
         voz.decir(Voz.Parte.Frase(id))
     }
 
