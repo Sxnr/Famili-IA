@@ -20,6 +20,8 @@ Esto es lo que hace:
 3. Compila con `gradle assembleDebug`, usando Gradle 8.14.3 instalado por `gradle/actions/setup-gradle`. No usa `gradle-wrapper.jar`.
 4. Publica un **Release** *prerelease* con la tag `apk-<número>` y la APK `PasoAPaso-<número>.apk`.
 
+**Si el paso "Publicar el Release" falla con un 403** ("Resource not accessible by integration"): pasa cuando, mientras se compilaba, alguien subió a `main` un cambio en `.github/workflows/`. GitHub no deja que el token de Actions cree una tag en un commit con workflows distintos a los de `main`. La APK sí compiló. Vuelve a correr el workflow con **Run workflow** sobre `main`.
+
 Para compilar en tu computador necesitas JDK 17, el Android SDK 35 y Gradle 8.9 o superior:
 
 ```bash
