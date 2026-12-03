@@ -45,6 +45,10 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         fun cambiarObjetivo()
         fun llamarFamiliar()
         fun buscarObjetivo()
+        /** Solo desplaza la pantalla (nunca toca ni compra). */
+        fun desplazarPorMi(haciaAbajo: Boolean)
+        /** Respuesta a "¿Qué ves ahora?": productos / producto / carrito / pago. */
+        fun alElegirVes(clave: String)
         fun alTocarFuera()
     }
 
@@ -70,6 +74,9 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
 
     /** Lo que la persona eligió o escribió: se muestra a la derecha antes de la próxima respuesta. */
     var persona: String? = null
+
+    /** Modo diagnóstico: texto chico que va al final de la próxima burbuja (ya enmascarado). */
+    var diagnostico: String? = null
 
     val botonVisible: Boolean get() = parametrosBoton != null
     val burbujaVisible: Boolean get() = burbuja != null && !burbujaEsEscribiendo
@@ -238,6 +245,26 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         mostrarBurbuja(contenido, Tono.ASISTENTE, null)
     }
 
+    /** "¿Qué ves ahora?" con 4 opciones grandes (cuando nada reconoce la pantalla). */
+    fun mostrarPreguntaQueVes() {
+        cancelarPendiente()
+        quitarResaltado()
+        val contenido = columna()
+        contenido.addView(Piezas.cabecera(contexto, BLANCO))
+        contenido.addView(Piezas.mensaje(contexto, Frases.texto("que_ves"), tamano = 22f).also { mensajePrincipal = it }, separado(8))
+        listOf("productos" to "ves_productos", "producto" to "ves_producto", "carrito" to "ves_carrito", "pago" to "ves_pago")
+            .forEach { (clave, frase) ->
+                contenido.addView(Piezas.boton(contexto, Frases.texto(frase), BLANCO, AZUL, {
+                    persona = Frases.texto(frase); acciones.alElegirVes(clave)
+                }), separado(8))
+            }
+        contenido.addView(Piezas.fila(contexto,
+            Piezas.control(contexto, "🔊", "Repetir", AZUL, BLANCO, acciones::repetir),
+            Piezas.control(contexto, "✕", "Ocultar", AZUL, BLANCO, acciones::ocultar)
+        ), separado(12))
+        mostrarBurbuja(contenido, Tono.ASISTENTE, null)
+    }
+
     /**
      * UNA instrucción: resaltado sobre [caja] + burbuja con colita hacia el objetivo y una fila de
      * controles redondos. En la pausa o la alerta: "⚠ Cuidado" una vez, solo Repetir y Ocultar, y
@@ -245,7 +272,8 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
      */
     fun mostrarInstruccion(
         texto: String, caja: Caja?, tono: Tono = Tono.ASISTENTE, extras: List<String> = emptyList(),
-        conCambiar: Boolean = true, conFamiliar: Boolean = false, conBuscar: Boolean = false, evitar: List<Caja> = emptyList()
+        conCambiar: Boolean = true, conFamiliar: Boolean = false, conBuscar: Boolean = false, evitar: List<Caja> = emptyList(),
+        desplazar: Boolean? = null
     ) {
         cancelarPendiente()
         val alerta = tono == Tono.ALERTA
@@ -259,12 +287,15 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         extras.forEach { contenido.addView(Piezas.mensaje(contexto, "• $it", letra, 16f, 2), separado(4)) }
         val controles = ArrayList<View>()
         if (conBuscar && !alerta) controles += Piezas.control(contexto, "🔍", "Sí, buscar", tinta, letra, acciones::buscarObjetivo)
+        if (desplazar != null && !alerta) controles += Piezas.control(contexto, if (desplazar) "⬇" else "⬆",
+            Frases.texto(if (desplazar) "bajar_por_mi" else "subir_por_mi"), tinta, letra) { acciones.desplazarPorMi(desplazar) }
         controles += Piezas.control(contexto, "🔊", "Repetir", tinta, letra, acciones::repetir)
         if (!alerta) controles += Piezas.control(contexto, "?", "No entiendo", tinta, letra, acciones::noEntiendo)
         controles += Piezas.control(contexto, "✕", "Ocultar", tinta, letra, acciones::ocultar)
         if (conCambiar && !alerta) controles += Piezas.control(contexto, "↻", "Cambiar", tinta, letra, acciones::cambiarObjetivo)
-        if (conFamiliar) controles += Piezas.control(contexto, "📞", "Llamar", tinta, letra, acciones::llamarFamiliar)
         contenido.addView(Piezas.fila(contexto, *controles.toTypedArray()), separado(12))
+        // "Llamar a un familiar" ya no es respuesta: solo un botón chico tras 3 pedidos sin avance
+        if (conFamiliar) contenido.addView(Piezas.secundario(contexto, "📞 Llamar a un familiar", letra, acciones::llamarFamiliar), separado(6))
         resaltar(caja, alerta)
         mostrarBurbuja(contenido, tono, caja, evitar = evitar)
     }
@@ -325,6 +356,8 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         val margen = contexto.dpi(12)
         val anchoBurbuja = ancho ?: minOf((pantalla.width() * 0.86f).toInt(), pantalla.width() - m.left - m.right - margen * 2)
         val fondo = FondoBurbuja(contexto, if (tono == Tono.ALERTA) AMBAR else AZUL)
+        if (!escribiendo) diagnostico?.let { contenido.addView(Piezas.diagnostico(contexto, it, if (tono == Tono.ALERTA) TINTA else BLANCO), separado(10)) }
+        if (!escribiendo) diagnostico = null
         val desplazable = ScrollView(contexto).apply { isFillViewport = false; addView(contenido) }
         val marco = FrameLayout(contexto).apply {
             background = fondo

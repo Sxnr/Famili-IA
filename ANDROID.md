@@ -4,6 +4,7 @@ App nativa para Android 11 o superior que acompaña a una persona mayor **dentro
 
 - **Principio:** un toque = una captura interna = una ayuda. Nada pasa solo.
 - No hay cuentas, ni inicio de sesión, ni publicidad, ni analítica.
+- **Autonomía primero, nunca se rinde:** si nada reconoce la pantalla, siempre da una orientación útil ("Baja un poco la pantalla para ver más", "¿Qué ves ahora?", "Toca la flecha de arriba para volver atrás"). "Llamar a un familiar" solo aparece como botón chico después de 3 pedidos seguidos sin avance en la misma pantalla.
 - **Sirve para cualquier producto:** la persona escribe o dice lo que quiere ("pantalón", "tetera") y Famili-IA lo usa en sus frases: "Escribe pantalón y toca la lupa", "Toca el pantalón que más te guste".
 - **Nunca mira el pago:** solo en el checkout real ("Finaliza tu compra", "Pagar y finalizar", "Confirmar compra", campos de tarjeta o CVV, o una pantalla protegida con FLAG_SECURE) queda **EN PAUSA**. "Medios de pago", "cuotas", "Mercado Crédito" o "cashback" en la ficha de un producto **no** pausan.
 
@@ -61,12 +62,16 @@ En Vercel, entra a tu proyecto → **Settings → Environment Variables** y agre
 | `PROVEEDOR_TEXTO` | `groq` (por defecto), `openrouter` o `gemini` |
 | `CLAVE_TEXTO` | La clave de ese proveedor: Groq en <https://console.groq.com/keys>, OpenRouter en <https://openrouter.ai/keys>, Gemini en <https://aistudio.google.com> |
 | `MODELO_TEXTO` | Opcional. Por defecto: `llama-3.3-70b-versatile` (Groq), `meta-llama/llama-3.3-70b-instruct:free` (OpenRouter), el Flash de `api/_proveedores.js` (Gemini) |
+| `GEMINI_API_KEY` | **Respaldo** (la misma de la capa 3). Si Groq falla, tarda más de 4 s, responde 429, manda JSON inválido o confianza menor a 0.6, se reintenta con Gemini Flash (salida JSON, tope 5 s). |
+| `MODELO_TEXTO_RESPALDO` | Opcional: el modelo de Gemini para el respaldo. |
+
+La respuesta trae `fuente`: `groq` o `gemini`. Si las dos fallan, el servidor responde `{"error":"respaldo"}` y la app da su propia orientación.
 
 Después haz **Redeploy**. Ten en cuenta:
 
 - La clave **nunca** va en el repo ni en la APK.
 - Si el proveedor retira un modelo, cambia solo `MODELO_TEXTO`.
-- **Capa 3 (con imagen):** usa `/api/ayuda`, que ya existe y lee `GEMINI_API_KEY` (ver README). Viene **apagada**; se enciende en la app, en Ajustes → "Mirar con imagen".
+- **Capa 3 (con imagen):** usa `/api/ayuda`, que ya existe y lee `GEMINI_API_KEY` (ver README). Es el **último intento**, solo cuando las reglas y la IA de texto no resuelven y la pantalla no es de pago. Sigue siendo un toque = una captura, borrada al instante. Se apaga en Ajustes → "Mirar con imagen como último intento".
 - **Dominio:** la app llama a `https://hackaton-8mswx0ih9-acme-9e3d1.vercel.app`. Si el tuyo es otro, cambia `pasoapaso.servidor` en `android/gradle.properties` y vuelve a correr el workflow.
 
 ## 5. Cómo funciona por dentro
@@ -78,10 +83,14 @@ Después haz **Redeploy**. Ten en cuenta:
   1. Si todavía no sabe lo que la persona quiere, pregunta "¿Qué necesitas?", con 3 opciones y un micrófono. "Quiero comprar algo" abre **"¿Qué quieres comprar?"** (`ui/PedirActivity`): una pantallita abajo con un campo grande, **Listo**, **🎤 Decir** (el reconocimiento de voz del sistema, en es-CL; el texto queda en el campo para confirmarlo) y **Cancelar**. Al tocar Listo o la tecla de listo, el teclado se cierra y se vuelve a Mercado Libre.
   2. Lee el árbol de accesibilidad y **enmascara cada nodo al momento**: claves, tarjetas de 13 a 19 dígitos, RUT, CVV, correos, teléfonos y direcciones pasan a `[OCULTO]`.
   3. **Capa 1, reglas locales** (`reglas/MotorReglas.kt`, Kotlin puro, sin internet). Reconoce el inicio, la búsqueda, los resultados (antes que el inicio, si el buscador ya tiene texto y hay 2 o más precios), la búsqueda distinta a lo que quiere ("Estás viendo zapatillas. ¿Quieres buscar tetera?", con **Sí, buscar**), el producto con variantes sin elegir (talla, color, capacidad, tamaño, modelo: "Primero elige tu talla"), el carrito, el pago (pausa) y los mensajes sospechosos (alerta con las 3 reglas).
-  4. **Capa 2, IA de texto**, si las reglas no alcanzan. Envía solo la lista enmascarada a `/api/ayuda-texto`, con un tope de 6 s. Si la confianza es menor a 0.7, o algo falla: "No estoy seguro. ¿Quieres llamar a un familiar?".
-  5. **Capa 3, IA con imagen**, solo si está activada. Envía un JPEG de 720 px con calidad 0.7.
-  6. **Borrado:** se reciclan los nodos y se liberan el Bitmap y el HardwareBuffer. No se escribe nada a disco ni a los registros. Las métricas cuentan capturas tomadas, borradas y guardadas (siempre 0).
-  7. Mientras mira, aparecen tres puntitos "escribiendo…" (0,6 a 0,9 s). Después muestra **una** instrucción:
+  4. **Capa 2, IA de texto**, si las reglas no alcanzan. Envía a `/api/ayuda-texto` solo los nodos visibles enmascarados, el objetivo, el estado probable de la capa 1 y si hay más contenido abajo. La IA elige UNA acción: tocar, bajar, subir, escribir en el buscador, volver atrás o elegir una variante. Nunca puede mandar a llamar a alguien.
+  5. **Capa 3, IA con imagen**, como último intento (se puede apagar). Envía un JPEG de 720 px con calidad 0.7.
+  6. Todo con IA tiene un tope total de 10 s, con los tres puntitos a la vista. Si nada resuelve: **orientación** (bajar → "¿Qué ves ahora?" con Productos, Un producto, El carrito y Un pago → volver atrás).
+  - Lee el árbol **completo** de la ventana, también lo que está fuera de la pantalla (para saber que "Agregar al carrito" existe más abajo), pero solo resalta lo visible.
+  - En la ficha con los botones más abajo dice "Baja un poco la pantalla para ver las tallas y el botón Agregar al carrito." con **⬇ Bajar por mí**, que solo desplaza la página (ACTION_SCROLL_FORWARD). Nunca toca ni compra.
+  - Precios: "$ 37.990", "$" y "37.990" en nodos separados, o una descripción con "pesos". Resultados: también por "vendidos", "cuotas", "OFERTA", "Envío gratis", "Llega gratis", "Filtros", los chips "Género" y "Talla" o varios botones de carrito chicos.
+  7. **Borrado:** se reciclan los nodos y se liberan el Bitmap y el HardwareBuffer. No se escribe nada a disco ni a los registros. Las métricas cuentan capturas tomadas, borradas y guardadas (siempre 0).
+  8. Mientras mira, aparecen tres puntitos "escribiendo…" (0,6 a 0,9 s). Después muestra **una** instrucción:
      - un borde azul de 4 dp sobre el objetivo, que aparece con un pulso suave, y el resto oscurecido al 25 %;
      - una burbuja tipo chat (máximo 86 % del ancho, texto de 20 sp en 3 líneas como máximo) con el avatar de Famili-IA, que nace del botón AYUDA y no tapa el objetivo;
      - lo que la persona eligió o escribió, en una burbuja celeste a la derecha;
@@ -115,5 +124,7 @@ Después haz **Redeploy**. Ten en cuenta:
 - Que Mercado Libre marque su pantalla de pago con FLAG_SECURE. Igual se pausa por sus textos.
 - La detección de "ajustes restringidos" en cada fabricante (Samsung, Xiaomi, Motorola…).
 - El comportamiento de TalkBack junto con Famili-IA.
+
+**Modo diagnóstico:** en Ajustes, "Ver lo que lee Famili-IA" (apagado por defecto). Al tocar AYUDA, la burbuja muestra al final, en letra chica, el estado detectado, la fuente (reglas, groq, gemini, imagen u orientación) y los 15 primeros textos de la pantalla, ya enmascarados. No se guarda ni se envía. Las métricas muestran la fuente de la última ayuda.
 
 **Créditos:** Famili-IA · Paso a Paso. Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.

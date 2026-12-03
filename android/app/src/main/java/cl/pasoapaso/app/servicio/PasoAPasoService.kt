@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import cl.pasoapaso.app.Paquetes
 import cl.pasoapaso.app.datos.Frases
 import cl.pasoapaso.app.datos.Preferencias
+import cl.pasoapaso.app.reglas.Accion
 import cl.pasoapaso.app.reglas.Caja
 import cl.pasoapaso.app.reglas.MotorReglas
 import cl.pasoapaso.app.reglas.EstadoMl
@@ -57,6 +58,11 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     private var explicacionActual: String? = null
     /** Dónde está la barra de búsqueda (para "Sí, buscar"). */
     private var cajaBuscador: Caja? = null
+    /** Pedidos de ayuda seguidos en la misma pantalla (solo un número y un hash; nada de texto). */
+    private var pedidosSinAvance = 0
+    private var ultimaFirma = 0
+    /** Solo en modo diagnóstico, y solo hasta mostrar la próxima burbuja. */
+    private var diagTextos: String? = null
 
     private val vigilar = object : Runnable {
         override fun run() {
@@ -231,51 +237,117 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         superposicion.estadoBoton(BotonAyudaView.Estado.MIRANDO)
         superposicion.mostrarEscribiendo()
 
-        // b + c. Captura interna: árbol de accesibilidad, enmascarado nodo por nodo
+        // b + c. Captura interna: árbol COMPLETO de la ventana, enmascarado nodo por nodo
         val raiz = raizDeLaApp()
-        if (raiz == null) { terminar(inicio) { mostrarFrase("ml_no_veo") }; return }
+        if (raiz == null) { terminar(inicio) { orientar(emptyList(), "sin_ventana") }; return }
         var nodos: List<Nodo>? = Captura.leerArbol(raiz)
         prefs.sumar(Preferencias.M_TOMADAS)
-        if (nodos.isNullOrEmpty()) { borrar(); terminar(inicio) { mostrarFrase("ml_no_veo") }; return }
+        if (nodos.isNullOrEmpty()) { borrar(); terminar(inicio) { orientar(emptyList(), "sin_nodos") }; return }
+        contarPedido(nodos)
+        diagTextos = if (prefs.diagnostico) nodos.filter { it.visible && it.todo.isNotBlank() }.take(15)
+            .joinToString("\n") { "· " + it.todo.replace('\n', ' ').take(38) } else null
 
         // d. CAPA 1: reglas locales
         val resultado = MotorReglas.evaluar(nodos, peticion, prefs.objetivo)
+        val estado = resultado.estado.name.lowercase()
         when (resultado.tipo) {
-            TipoResultado.PAUSA_PAGO -> { nodos = null; borrar(); terminar(inicio) { mostrarPausa(resultado.evitar) } }
+            TipoResultado.PAUSA_PAGO -> { nodos = null; borrar(); terminar(inicio) { fuente("reglas", estado); mostrarPausa(resultado.evitar) } }
             TipoResultado.ALERTA_ESTAFA -> {
                 nodos = null; borrar(); prefs.sumar(Preferencias.M_CAPA1)
-                terminar(inicio) { mostrarAlerta(Frases.texto("ml_alerta_estafa"), resultado.frasesExtra, "ml_alerta_estafa") }
+                terminar(inicio) { fuente("reglas", estado); mostrarAlerta(Frases.texto("ml_alerta_estafa"), resultado.frasesExtra, "ml_alerta_estafa") }
             }
             TipoResultado.INSTRUCCION -> {
                 nodos = null; borrar(); prefs.sumar(Preferencias.M_CAPA1)
-                terminar(inicio) { mostrarResultado(resultado) }
+                terminar(inicio) { fuente("reglas", estado); mostrarResultado(resultado) }
             }
             TipoResultado.SIN_RESOLVER -> {
                 val lista = nodos
                 nodos = null
-                if (prefs.capaImagen) pedirConImagen(lista, peticion, inicio) else pedirTexto(lista, peticion, inicio)
+                pedirIA(lista, peticion, inicio, estado)
             }
         }
     }
 
     /**
+     * CAPA 2 (texto: Groq → Gemini en el servidor) y, si no alcanza, CAPA 3 (imagen) como último
+     * intento. Todo dentro de 10 s con los puntitos a la vista. Si nada resuelve: orientación.
+     */
+    private fun pedirIA(nodos: List<Nodo>, peticion: Peticion, inicio: Long, estado: String) {
+        val objetivo = prefs.objetivo
+        val masAbajo = MotorReglas.hayMasAbajo(nodos)
+        val conImagen = prefs.capaImagen
+        val ejecutor = fondo ?: run { borrar(); terminar(inicio) { orientar(nodos, estado) }; return }
+        fun quedan(): Int = (TOPE_TOTAL_IA_MS - (SystemClock.uptimeMillis() - inicio)).toInt()
+        ejecutor.execute {
+            val texto = ClienteIA.pedirTexto(nodos, peticion.clave, objetivo, estado, masAbajo, quedan() - 300)
+            if (texto is ClienteIA.Resultado.Exito || !conImagen || quedan() < 3000) {
+                principal.post {
+                    borrar()
+                    if (texto is ClienteIA.Resultado.Exito) prefs.sumar(Preferencias.M_CAPA2)
+                    terminar(inicio) { mostrarRespuestaIA(texto, nodos, estado) }
+                }
+                return@execute
+            }
+            // CAPA 3: un toque = una captura; se borra al instante. En una pantalla protegida, pausa.
+            Captura.tomarImagen(this, ejecutor) { imagen ->
+                when (imagen) {
+                    is Captura.Imagen.VentanaSegura -> principal.post { borrar(); terminar(inicio) { fuente("reglas", "pago"); mostrarPausa(emptyList()) } }
+                    is Captura.Imagen.Fallo -> principal.post { borrar(); terminar(inicio) { orientar(nodos, estado) } }
+                    is Captura.Imagen.Lista -> {
+                        val r = ClienteIA.pedirConImagen(imagen.base64, nodos, peticion.clave, objetivo, quedan() - 200)
+                        principal.post {
+                            borrar()
+                            if (r is ClienteIA.Resultado.Exito) prefs.sumar(Preferencias.M_CAPA3)
+                            terminar(inicio) { mostrarRespuestaIA(r, nodos, estado) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mostrarRespuestaIA(resultado: ClienteIA.Resultado, nodos: List<Nodo>, estado: String) {
+        val r = (resultado as? ClienteIA.Resultado.Exito)?.respuesta
+        if (r == null || r.tipoMensaje == "no_veo_bien") { orientar(nodos, estado); return }
+        fuente(r.fuente, estado)
+        if (r.tipoMensaje == "alerta_estafa") { mostrarAlerta(r.texto, MotorReglas.REGLAS, null); return }
+        // Solo se resalta algo que se ve en la pantalla
+        val nodo = nodos.firstOrNull { it.id == r.nodoId && it.visible }
+        val caja: Caja? = when (r.accion) {
+            Accion.BAJAR, Accion.SUBIR, Accion.ATRAS -> null
+            Accion.ESCRIBIR -> nodo?.caja ?: nodos.firstOrNull { it.visible && esBuscador(it) }?.caja
+            else -> nodo?.caja
+        }
+        fraseActual = null; textoActual = r.texto; explicacionActual = null
+        superposicion.diagnostico = diagnostico(estado, r.fuente)
+        superposicion.mostrarInstruccion(r.texto, caja, conFamiliar = sinAvance(),
+            desplazar = when (r.accion) { Accion.BAJAR -> true; Accion.SUBIR -> false; else -> null })
+        voz.lenta = prefs.vozLenta
+        voz.decir(Voz.Parte.Texto(r.texto))
+    }
+
+    /**
      * Una instrucción de la capa 1. Si trae plantilla con el objetivo ("Toca el pantalón que más te
      * guste"), se dice entera con la voz del sistema para que suene natural; si no, con Daniela.
+     * Si la acción es BAJAR (la ficha con los botones más abajo), ofrece "Bajar por mí".
      */
     private fun mostrarResultado(r: Resultado) {
         explicacionActual = r.explicacionId
         cajaBuscador = r.cajaBuscador
+        superposicion.diagnostico = diagnostico(r.estado.name.lowercase(), "reglas")
         val conBuscar = r.estado == EstadoMl.BUSQUEDA_DISTINTA
+        val desplazar = when (r.accion) { Accion.BAJAR -> true; Accion.SUBIR -> false; else -> null }
         val plantilla = r.plantillaId
         if (plantilla != null) {
             val texto = Objetivo.rellenar(Frases.texto(plantilla), r.valores)
             fraseActual = null; textoActual = texto
-            superposicion.mostrarInstruccion(texto, if (conBuscar) null else r.caja, conBuscar = conBuscar)
+            superposicion.mostrarInstruccion(texto, if (conBuscar) null else r.caja, conBuscar = conBuscar,
+                conFamiliar = sinAvance(), desplazar = desplazar)
             voz.lenta = prefs.vozLenta
             voz.decir(Voz.Parte.Texto(texto))
         } else {
             fraseActual = r.fraseId; textoActual = null
-            superposicion.mostrarInstruccion(Frases.texto(r.fraseId!!), r.caja)
+            superposicion.mostrarInstruccion(Frases.texto(r.fraseId!!), r.caja, conFamiliar = sinAvance(), desplazar = desplazar)
             decir(r.fraseId)
         }
     }
@@ -292,56 +364,134 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         voz.decir(Voz.Parte.Texto(texto))
     }
 
-    /** CAPA 2: IA de texto (solo los nodos enmascarados). */
-    private fun pedirTexto(nodos: List<Nodo>, peticion: Peticion, inicio: Long) {
-        val objetivo = prefs.objetivo
-        fondo?.execute {
-            val respuesta = ClienteIA.pedirTexto(nodos, peticion.clave, objetivo)
-            principal.post {
-                borrar()
-                prefs.sumar(Preferencias.M_CAPA2)
-                terminar(inicio) { mostrarRespuestaIA(respuesta, nodos) }
+    /* ================= Orientación: nunca rendirse ================= */
+
+    /**
+     * Cuando ni las reglas ni la IA reconocen la pantalla, siempre se da una orientación útil, en
+     * orden según los pedidos seguidos en la misma pantalla: (a) la acción más probable ("Baja un
+     * poco la pantalla para ver más", si hay más abajo), (b) "¿Qué ves ahora?" con opciones, y
+     * (c) "Toca la flecha de arriba para volver atrás".
+     */
+    private fun orientar(nodos: List<Nodo>, estado: String) {
+        prefs.sumar(Preferencias.M_ORIENTACION)
+        fuente("orientación", estado)
+        superposicion.diagnostico = diagnostico(estado, "orientación")
+        val pasos = ArrayList<String>()
+        if (nodos.isNotEmpty() && MotorReglas.hayMasAbajo(nodos)) pasos += "bajar"
+        pasos += "que_ves"
+        pasos += "atras"
+        when (pasos[(pedidosSinAvance - 1).coerceIn(0, pasos.size - 1)]) {
+            "bajar" -> {
+                fraseActual = "ml_bajar"; textoActual = null; explicacionActual = "ml_bajar_explicacion"
+                superposicion.mostrarInstruccion(Frases.texto("ml_bajar"), null, conFamiliar = sinAvance(), desplazar = true)
+                decir("ml_bajar")
+            }
+            "que_ves" -> {
+                fraseActual = "que_ves"; textoActual = null; explicacionActual = null
+                superposicion.mostrarPreguntaQueVes()
+                decir("que_ves")
+            }
+            else -> {
+                fraseActual = "ml_volver_atras"; textoActual = null; explicacionActual = "ml_volver_atras_explicacion"
+                superposicion.mostrarInstruccion(Frases.texto("ml_volver_atras"), null, conFamiliar = sinAvance())
+                decir("ml_volver_atras")
             }
         }
     }
 
-    /** CAPA 3: IA con imagen (desactivada por defecto). Si la pantalla es segura (FLAG_SECURE), pausa. */
-    private fun pedirConImagen(nodos: List<Nodo>, peticion: Peticion, inicio: Long) {
-        val objetivo = prefs.objetivo
-        val ejecutor = fondo ?: return
-        Captura.tomarImagen(this, ejecutor) { imagen ->
-            when (imagen) {
-                is Captura.Imagen.VentanaSegura -> principal.post { borrar(); terminar(inicio) { mostrarPausa(emptyList()) } }
-                is Captura.Imagen.Fallo -> {
-                    val respuesta = ClienteIA.pedirTexto(nodos, peticion.clave, objetivo)
-                    principal.post { borrar(); prefs.sumar(Preferencias.M_CAPA2); terminar(inicio) { mostrarRespuestaIA(respuesta, nodos) } }
-                }
-                is Captura.Imagen.Lista -> {
-                    val respuesta = ClienteIA.pedirConImagen(imagen.base64, nodos, peticion.clave, objetivo)
-                    principal.post { borrar(); prefs.sumar(Preferencias.M_CAPA3); terminar(inicio) { mostrarRespuestaIA(respuesta, nodos) } }
-                }
+    /** Respuesta a "¿Qué ves ahora?": una guía fija para esa pantalla (sin volver a mirar). */
+    override fun alElegirVes(clave: String) {
+        voz.detener()
+        val objetivo = Objetivo.limpio(prefs.objetivo)
+        when (clave) {
+            "productos" -> if (objetivo.isNotBlank()) {
+                decirTexto(Objetivo.rellenar(Frases.texto("ml_resultados_objetivo"), mapOf("el_objetivo" to Objetivo.conArticulo(objetivo))),
+                    "ml_resultados_producto_explicacion")
+            } else mostrarFraseCon("ml_resultados_producto", "ml_resultados_producto_explicacion")
+            "producto" -> {
+                fraseActual = "ml_producto_bajar"; textoActual = null; explicacionActual = "ml_bajar_explicacion"
+                superposicion.mostrarInstruccion(Frases.texto("ml_producto_bajar"), null, desplazar = true)
+                decir("ml_producto_bajar")
             }
+            "carrito" -> mostrarFraseCon("ml_carrito_continuar", "ml_carrito_continuar_explicacion")
+            else -> mostrarPausa(emptyList())
         }
     }
 
-    private fun mostrarRespuestaIA(resultado: ClienteIA.Resultado, nodos: List<Nodo>) {
-        when (resultado) {
-            is ClienteIA.Resultado.SinSenal -> mostrarFrase("ml_sin_senal")
-            is ClienteIA.Resultado.NoSeguro -> mostrarNoSeguro()
-            is ClienteIA.Resultado.Exito -> {
-                val r = resultado.respuesta
-                val caja: Caja? = nodos.firstOrNull { it.id == r.nodoId }?.caja
-                when (r.tipoMensaje) {
-                    "alerta_estafa" -> mostrarAlerta(r.texto, MotorReglas.REGLAS, null)
-                    "no_veo_bien" -> mostrarFrase("ml_no_veo")
-                    else -> {
-                        fraseActual = null; textoActual = r.texto; explicacionActual = null
-                        superposicion.mostrarInstruccion(r.texto, caja)
-                        voz.decir(Voz.Parte.Texto(r.texto))
-                    }
-                }
+    /** "Bajar por mí" / "Subir por mí": SOLO desplaza la lista principal. Nunca toca ni compra. */
+    override fun desplazarPorMi(haciaAbajo: Boolean) {
+        voz.detener()
+        superposicion.ocultarBurbuja()
+        val raiz = raizDeLaApp()
+        val hecho = raiz?.let { r ->
+            val lista = desplazableMayor(r)
+            val ok = lista?.performAction(
+                if (haciaAbajo) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            ) ?: false
+            lista?.let(::reciclar)
+            ok
+        } ?: false
+        principal.postDelayed({
+            superposicion.mostrarBreve(Frases.texto(if (hecho) "ml_bajado" else "ml_bajar_tu"))
+        }, 450)
+    }
+
+    /** La lista o página desplazable más grande que se ve (se busca en vivo, no se guarda). */
+    private fun desplazableMayor(raiz: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var mejor: AccessibilityNodeInfo? = null
+        var mejorArea = 0L
+        val pendientes = ArrayDeque<AccessibilityNodeInfo>().apply { addLast(raiz) }
+        val r = Rect()
+        var vistos = 0
+        while (pendientes.isNotEmpty() && vistos < 1500) {
+            val n = pendientes.removeFirst(); vistos++
+            var guardar = false
+            if (n.isScrollable && n.isVisibleToUser) {
+                n.getBoundsInScreen(r)
+                val area = r.width().toLong() * r.height()
+                if (area > mejorArea) { mejor?.let(::reciclar); mejor = n; mejorArea = area; guardar = true }
             }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(pendientes::addLast)
+            if (!guardar) reciclar(n)
         }
+        return mejor
+    }
+
+    /** Cuenta los pedidos seguidos en la MISMA pantalla (solo un número; nunca se guarda el texto). */
+    private fun contarPedido(nodos: List<Nodo>) {
+        val firma = nodos.filter { it.visible }.take(25).joinToString("|") { it.todo.take(30) }.hashCode()
+        pedidosSinAvance = if (firma == ultimaFirma) pedidosSinAvance + 1 else 1
+        ultimaFirma = firma
+    }
+
+    /** Después de 3 pedidos seguidos sin avance aparece el botón chico "Llamar a un familiar". */
+    private fun sinAvance() = pedidosSinAvance >= 3
+
+    private fun fuente(nombre: String, estado: String) {
+        prefs.fuenteUltima = nombre
+        if (superposicion.diagnostico == null) superposicion.diagnostico = diagnostico(estado, nombre)
+    }
+
+    private fun diagnostico(estado: String, fuente: String): String? {
+        val textos = diagTextos ?: return null
+        diagTextos = null
+        return "Estado: $estado · Fuente: $fuente\n$textos"
+    }
+
+    private fun esBuscador(n: Nodo): Boolean =
+        cl.pasoapaso.app.reglas.normalizar("${n.idVista} ${n.pista} ${n.descripcion}").let { it.contains("search") || it.contains("busca") }
+
+    private fun mostrarFraseCon(id: String, explicacion: String) {
+        fraseActual = id; textoActual = null; explicacionActual = explicacion
+        superposicion.mostrarInstruccion(Frases.texto(id), null)
+        decir(id)
+    }
+
+    private fun decirTexto(texto: String, explicacion: String?) {
+        fraseActual = null; textoActual = texto; explicacionActual = explicacion
+        superposicion.mostrarInstruccion(texto, null)
+        voz.lenta = prefs.vozLenta
+        voz.decir(Voz.Parte.Texto(texto))
     }
 
     /** e. Borrado inmediato: las referencias ya se soltaron; aquí se cuenta. Guardadas = 0 siempre. */
@@ -376,11 +526,6 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         decir(id)
     }
 
-    private fun mostrarNoSeguro() {
-        fraseActual = "no_seguro"; textoActual = null; explicacionActual = null
-        superposicion.mostrarInstruccion(Frases.texto("no_seguro"), null, conFamiliar = true)
-        decir("no_seguro")
-    }
 
     /** 4. Pantalla de pago: no se analiza ni se envía nada; botón EN PAUSA en ámbar. */
     private fun mostrarPausa(evitar: List<Caja>) {
@@ -478,6 +623,8 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         const val ESPERA_TRAS_PEDIDO_MS = 550L
         /** Los puntitos "escribiendo…" se ven entre 0,6 y 0,9 s. */
         const val DURACION_MINIMA_MIRANDO_MS = 750L
+        /** Tope total de la ayuda con IA (texto + imagen), con los puntitos a la vista. */
+        const val TOPE_TOTAL_IA_MS = 10_000L
         /** Lo que el botón no debe tapar. */
         val OBSTACULOS = listOf("Agregar al carrito", "Comprar ahora", "Continuar", "$")
         /** Mientras se vea alguno, el botón sigue EN PAUSA. */

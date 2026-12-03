@@ -15,7 +15,7 @@ data class Caja(val izquierda: Int, val arriba: Int, val derecha: Int, val abajo
 }
 
 /**
- * Un elemento visible de la pantalla, YA enmascarado (nunca se guarda la versión original).
+ * Un elemento de la pantalla, YA enmascarado (nunca se guarda la versión original).
  * [idClicable] es el id del ancestro tocable más cercano (o el propio, si es tocable).
  */
 data class Nodo(
@@ -30,7 +30,11 @@ data class Nodo(
     val enfocado: Boolean = false,
     val esClave: Boolean = false,
     val caja: Caja,
-    val idClicable: String? = null
+    val idClicable: String? = null,
+    /** false: existe en la ventana pero está fuera de la pantalla (p. ej. más abajo). Nunca se resalta. */
+    val visible: Boolean = true,
+    /** La lista o página se puede desplazar (para "Bajar por mí"). */
+    val desplazable: Boolean = false
 ) {
     /** Todo lo legible del nodo, para buscar palabras. */
     val todo: String get() = listOf(texto, descripcion, pista).filter { it.isNotBlank() }.joinToString(" ")
@@ -48,7 +52,18 @@ enum class Peticion(val clave: String) {
 enum class TipoResultado { INSTRUCCION, PAUSA_PAGO, ALERTA_ESTAFA, SIN_RESOLVER }
 
 /** Pantallas de Mercado Libre que reconoce la capa 1. */
-enum class EstadoMl { INICIO, ESCRIBIENDO, RESULTADOS, BUSQUEDA_DISTINTA, PRODUCTO_VARIANTE, PRODUCTO_LISTO, CARRITO, PAGO, SOSPECHOSO, DESCONOCIDO }
+enum class EstadoMl { INICIO, ESCRIBIENDO, RESULTADOS, BUSQUEDA_DISTINTA, PRODUCTO_VARIANTE, PRODUCTO_LISTO, PRODUCTO_BAJAR, CARRITO, PAGO, SOSPECHOSO, DESCONOCIDO }
+
+/** Qué hace la persona con la instrucción. BAJAR/SUBIR ofrecen "Bajar por mí" (solo desplaza). */
+enum class Accion { TOCAR, BAJAR, SUBIR, ESCRIBIR, ATRAS, ELEGIR_VARIANTE, NINGUNA;
+
+    companion object {
+        fun desde(clave: String?): Accion = when (clave?.lowercase()) {
+            "tocar" -> TOCAR; "bajar" -> BAJAR; "subir" -> SUBIR; "escribir" -> ESCRIBIR
+            "atras", "volver" -> ATRAS; "elegir_variante" -> ELEGIR_VARIANTE; else -> NINGUNA
+        }
+    }
+}
 
 /**
  * Respuesta del motor: qué frase decir (id de frases.json), sobre qué nodo y con qué explicación
@@ -69,5 +84,6 @@ data class Resultado(
     val plantillaId: String? = null,
     val valores: Map<String, String> = emptyMap(),
     val evitar: List<Caja> = emptyList(),
-    val cajaBuscador: Caja? = null
+    val cajaBuscador: Caja? = null,
+    val accion: Accion = Accion.TOCAR
 )

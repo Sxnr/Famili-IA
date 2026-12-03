@@ -21,7 +21,7 @@ import java.util.concurrent.Executor
  *   HardwareBuffer se liberan apenas se codifica.
  */
 object Captura {
-    private const val MAXIMO_NODOS = 400
+    private const val MAXIMO_NODOS = 500
     private const val ANCHO_IMAGEN = 720
     private const val CALIDAD_JPEG = 70
     /** AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW (FLAG_SECURE), API 34. */
@@ -32,7 +32,11 @@ object Captura {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) nodo.recycle()
     }
 
-    /** Lee la ventana activa. Lista vacía si no se puede. */
+    /**
+     * Lee la ventana activa COMPLETA: también los nodos fuera de la pantalla (visible = false),
+     * para saber que más abajo hay "Agregar al carrito" o las tallas. Solo se resaltan los visibles.
+     * Lista vacía si no se puede.
+     */
     fun leerArbol(raiz: AccessibilityNodeInfo): List<Nodo> {
         val nodos = ArrayList<Nodo>()
         val pendientes = ArrayDeque<Pair<AccessibilityNodeInfo, String?>>()
@@ -42,7 +46,7 @@ object Captura {
         while (pendientes.isNotEmpty()) {
             val (nodo, clicableAncestro) = pendientes.removeFirst()
             try {
-                if (!nodo.isVisibleToUser) continue
+                val visible = nodo.isVisibleToUser
                 contador += 1
                 val id = "n$contador"
                 val clicable = nodo.isClickable || nodo.isLongClickable
@@ -51,9 +55,10 @@ object Captura {
                 val texto = nodo.text?.toString().orEmpty()
                 val descripcion = nodo.contentDescription?.toString().orEmpty()
                 val pista = nodo.hintText?.toString().orEmpty()
-                if ((texto.isNotBlank() || descripcion.isNotBlank() || pista.isNotBlank() || clicable || nodo.isEditable) &&
-                    nodos.size < MAXIMO_NODOS && !caja.isEmpty
-                ) {
+                val desplazable = nodo.isScrollable
+                val util = texto.isNotBlank() || descripcion.isNotBlank() || pista.isNotBlank() ||
+                    (visible && (clicable || nodo.isEditable)) || (visible && desplazable)
+                if (util && nodos.size < MAXIMO_NODOS && (!visible || !caja.isEmpty)) {
                     nodos += Enmascarador.enmascarar(
                         Nodo(
                             id = id,
@@ -67,7 +72,9 @@ object Captura {
                             enfocado = nodo.isFocused,
                             esClave = nodo.isPassword,
                             caja = Caja(caja.left, caja.top, caja.right, caja.bottom),
-                            idClicable = idClicable
+                            idClicable = idClicable,
+                            visible = visible,
+                            desplazable = desplazable
                         )
                     )
                 }

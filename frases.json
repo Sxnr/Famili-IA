@@ -270,6 +270,62 @@
       "texto": "Esto no es lo que buscas. ¿Quieres buscar otra cosa?"
     },
     {
+      "id": "ml_producto_bajar",
+      "texto": "Baja un poco la pantalla para ver las tallas y el botón Agregar al carrito."
+    },
+    {
+      "id": "ml_bajar",
+      "texto": "Baja un poco la pantalla para ver más."
+    },
+    {
+      "id": "ml_bajar_explicacion",
+      "texto": "Pon el dedo en la pantalla y deslízalo hacia arriba, con calma. O toca Bajar por mí."
+    },
+    {
+      "id": "bajar_por_mi",
+      "texto": "Bajar por mí"
+    },
+    {
+      "id": "subir_por_mi",
+      "texto": "Subir por mí"
+    },
+    {
+      "id": "ml_bajado",
+      "texto": "Listo, bajé la pantalla. Si necesitas más ayuda, toca AYUDA."
+    },
+    {
+      "id": "ml_bajar_tu",
+      "texto": "Desliza el dedo hacia arriba en la pantalla para bajar."
+    },
+    {
+      "id": "que_ves",
+      "texto": "¿Qué ves ahora?"
+    },
+    {
+      "id": "ves_productos",
+      "texto": "Productos"
+    },
+    {
+      "id": "ves_producto",
+      "texto": "Un producto"
+    },
+    {
+      "id": "ves_carrito",
+      "texto": "El carrito"
+    },
+    {
+      "id": "ves_pago",
+      "texto": "Un pago"
+    },
+    {
+      "id": "ml_volver_atras",
+      "texto": "Toca la flecha de arriba para volver atrás."
+    },
+    {
+      "id": "ml_volver_atras_explicacion",
+      "texto": "La flecha está arriba a la izquierda. Te lleva a la pantalla anterior, no se pierde nada."
+    },
+    {
       "id": "ml_elegir_talla",
       "texto": "Primero elige tu talla."
     },

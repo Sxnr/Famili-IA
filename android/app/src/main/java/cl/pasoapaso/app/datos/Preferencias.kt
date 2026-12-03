@@ -28,10 +28,23 @@ class Preferencias(contexto: Context) {
         get() = prefs.getBoolean("voz_lenta", false)
         set(v) = prefs.edit().putBoolean("voz_lenta", v).apply()
 
-    /** Capa 3 (IA con imagen). DESACTIVADA por defecto. */
+    /**
+     * Capa 3 (IA con imagen) como ÚLTIMO intento, cuando las reglas y la IA de texto no alcanzan
+     * (nunca en el pago). Encendida por defecto; se apaga en Ajustes.
+     */
     var capaImagen: Boolean
-        get() = prefs.getBoolean("capa_imagen", false)
-        set(v) = prefs.edit().putBoolean("capa_imagen", v).apply()
+        get() = prefs.getBoolean("capa_imagen_respaldo", true)
+        set(v) = prefs.edit().putBoolean("capa_imagen_respaldo", v).apply()
+
+    /** "Ver lo que lee Famili-IA" (modo diagnóstico). Apagado por defecto. No guarda ni envía nada. */
+    var diagnostico: Boolean
+        get() = prefs.getBoolean("diagnostico", false)
+        set(v) = prefs.edit().putBoolean("diagnostico", v).apply()
+
+    /** De dónde salió la última ayuda: reglas / groq / gemini / imagen / orientación. */
+    var fuenteUltima: String
+        get() = prefs.getString("fuente_ultima", "") ?: ""
+        set(v) = prefs.edit().putString("fuente_ultima", v.take(20)).apply()
 
     var vibracion: Boolean
         get() = prefs.getBoolean("vibracion", true)
@@ -64,5 +77,6 @@ class Preferencias(contexto: Context) {
         const val M_CAPA1 = "capa1"
         const val M_CAPA2 = "capa2"
         const val M_CAPA3 = "capa3"
+        const val M_ORIENTACION = "orientacion"
     }
 }

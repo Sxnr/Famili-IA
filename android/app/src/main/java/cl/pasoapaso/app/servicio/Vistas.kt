@@ -274,15 +274,18 @@ object Piezas {
                 }
             }
             addView(circulo, LinearLayout.LayoutParams(contexto.dpi(48), contexto.dpi(48)))
+            // La etiqueta nunca se corta: si no cabe ("No entiendo"), pasa a 2 líneas de 13sp
             addView(TextView(contexto).apply {
                 text = etiqueta
                 gravity = Gravity.CENTER
                 setTextColor(letra)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1
+                maxLines = 2
+                setHorizontallyScrolling(false)
+                setLineSpacing(0f, 1f)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = contexto.dpi(4)
             })
         }
@@ -328,8 +331,32 @@ object Piezas {
     /** Fila de controles, centrada y repartida. */
     fun fila(contexto: Context, vararg controles: View) = LinearLayout(contexto).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
+        gravity = Gravity.CENTER or Gravity.TOP
         controles.forEach { c -> addView(c, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
+    }
+
+    /** Botón secundario pequeño (texto subrayado de 15sp), p. ej. "Llamar a un familiar". */
+    fun secundario(contexto: Context, texto: String, letra: Int, alTocar: () -> Unit) = TextView(contexto).apply {
+        text = texto
+        setTextColor(letra)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+        gravity = Gravity.CENTER
+        minHeight = contexto.dpi(44)
+        isClickable = true
+        isFocusable = true
+        contentDescription = texto
+        setOnClickListener { alTocar() }
+    }
+
+    /** Diagnóstico: letra chica, monoespaciada. */
+    fun diagnostico(contexto: Context, texto: String, letra: Int) = TextView(contexto).apply {
+        text = texto
+        setTextColor(letra)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        typeface = Typeface.MONOSPACE
+        maxLines = 18
+        alpha = 0.9f
     }
 }
 

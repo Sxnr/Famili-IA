@@ -56,8 +56,10 @@ class MainActivity : AppCompatActivity() {
         })
         Ui.agregar(c, opcion("Voz normal", "Voz más lenta", !prefs.vozLenta) { prefs.vozLenta = !it })
         Ui.agregar(c, interruptor("Vibración", prefs.vibracion) { prefs.vibracion = it })
-        Ui.agregar(c, interruptor("Mirar con imagen (capa 3)", prefs.capaImagen) { prefs.capaImagen = it })
-        Ui.agregar(c, Ui.texto(this, "Si lo activas, cuando las reglas no alcancen se envía una foto reducida de la pantalla (nunca la de pago) y se borra al tiro.", tamano = 20f))
+        Ui.agregar(c, interruptor("Mirar con imagen como último intento", prefs.capaImagen) { prefs.capaImagen = it })
+        Ui.agregar(c, Ui.texto(this, "Solo si las reglas y la IA de texto no alcanzan: se envía una foto reducida de la pantalla (nunca la de pago) y se borra al tiro. Puedes apagarlo.", tamano = 20f))
+        Ui.agregar(c, interruptor("Ver lo que lee Famili-IA", prefs.diagnostico) { prefs.diagnostico = it })
+        Ui.agregar(c, Ui.texto(this, "Modo diagnóstico: al tocar AYUDA muestra qué pantalla reconoció, de dónde salió la ayuda y los primeros textos, ya ocultos los datos personales. No se guarda ni se envía.", tamano = 18f))
 
         // Métricas
         Ui.agregar(c, Ui.titulo(this, "Métricas"), 24)
@@ -70,9 +72,11 @@ class MainActivity : AppCompatActivity() {
             "Pausas en el pago" to prefs.contador(Preferencias.M_PAUSAS),
             "Resuelto sin internet (reglas)" to prefs.contador(Preferencias.M_CAPA1),
             "Con IA de texto" to prefs.contador(Preferencias.M_CAPA2),
-            "Con IA con imagen" to prefs.contador(Preferencias.M_CAPA3)
+            "Con IA con imagen" to prefs.contador(Preferencias.M_CAPA3),
+            "Con orientación (sin IA)" to prefs.contador(Preferencias.M_ORIENTACION)
         )
         lineas.forEach { (nombre, valor) -> Ui.agregar(c, Ui.texto(this, "$nombre: $valor"), 2) }
+        Ui.agregar(c, Ui.texto(this, "Fuente de la última ayuda: ${prefs.fuenteUltima.ifBlank { "todavía ninguna" }}"), 8)
 
         // Créditos
         Ui.agregar(c, Ui.titulo(this, "Créditos"), 24)

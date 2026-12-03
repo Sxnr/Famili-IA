@@ -1,6 +1,7 @@
 package cl.pasoapaso.app.servicio
 
 import cl.pasoapaso.app.BuildConfig
+import cl.pasoapaso.app.reglas.Accion
 import cl.pasoapaso.app.reglas.Nodo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,29 +13,34 @@ import java.net.UnknownHostException
 
 /**
  * CAPA 2 (texto) y CAPA 3 (imagen) contra el servidor de Paso a Paso en Vercel.
- * Solo se llama desde un hilo de fondo. Tope total de 6 segundos. Nunca se registra el contenido.
+ * Solo se llama desde un hilo de fondo. Cada llamada recibe su tope (el total de la ayuda es 10 s).
+ * Nunca se registra el contenido.
  * Ninguna clave vive en la app: el servidor guarda las suyas en variables de entorno.
  */
 object ClienteIA {
-    private const val TIEMPO_MAXIMO_MS = 6000
-    private const val CONFIANZA_MINIMA = 0.7
+    private const val CONFIANZA_MINIMA = 0.6
+    /** Nunca se manda a llamar a alguien desde la IA: Famili-IA siempre da una acción. */
+    private val PIDE_LLAMAR = Regex("\\b(llam[ae]|llamar|familiar)\\b", RegexOption.IGNORE_CASE)
 
-    /** Lo que devuelve el servidor, ya validado. */
-    data class Respuesta(val texto: String, val nodoId: String?, val confianza: Double, val tipoMensaje: String)
+    /** Lo que devuelve el servidor, ya validado. [fuente]: groq / gemini / imagen. */
+    data class Respuesta(
+        val texto: String, val nodoId: String?, val confianza: Double, val tipoMensaje: String,
+        val accion: Accion = Accion.NINGUNA, val textoBuscar: String? = null, val fuente: String = ""
+    )
 
     sealed class Resultado {
         data class Exito(val respuesta: Respuesta) : Resultado()
-        /** Sin internet: "Se me fue la señal un segundo, no te preocupes". */
+        /** Sin internet. La app igual orienta con sus reglas. */
         object SinSenal : Resultado()
-        /** Falló, tardó o vino con poca confianza: "No estoy seguro. ¿Quieres llamar a un familiar?". */
+        /** Falló, tardó o vino con poca confianza: la app orienta con sus reglas (nunca "llamar"). */
         object NoSeguro : Resultado()
     }
 
     private val TIPOS = setOf("instruccion", "alerta_estafa", "respuesta_seguridad", "no_veo_bien")
 
-    /** Nodos en el formato del servidor: solo texto ya enmascarado, id, tipo y caja. */
+    /** Nodos en el formato del servidor: solo los VISIBLES, texto ya enmascarado, id, tipo y caja. */
     fun nodosJson(nodos: List<Nodo>): JSONArray = JSONArray().apply {
-        nodos.take(150).forEach { n ->
+        nodos.filter { it.visible }.take(150).forEach { n ->
             put(JSONObject().apply {
                 put("id", n.id)
                 put("texto", listOf(n.texto, n.descripcion, n.pista).filter { it.isNotBlank() }.distinct().joinToString(" · ").take(80))
@@ -44,31 +50,41 @@ object ClienteIA {
         }
     }
 
-    /** CAPA 2: solo texto de la pantalla. */
-    fun pedirTexto(nodos: List<Nodo>, peticion: String, objetivo: String): Resultado {
+    /** CAPA 2: solo texto de la pantalla + objetivo, estado probable y si hay más abajo. */
+    fun pedirTexto(nodos: List<Nodo>, peticion: String, objetivo: String, estado: String, masAbajo: Boolean, topeMs: Int): Resultado {
         val cuerpo = JSONObject().put("nodos", nodosJson(nodos)).put("peticion", peticion).put("objetivo", objetivo)
-        return enviar("/api/ayuda-texto", cuerpo, nodos.map { it.id }.toSet()) { datos ->
-            Respuesta(datos.optString("texto"), datos.optString("nodoId").ifBlank { null }, datos.optDouble("confianza", 0.0), datos.optString("tipoMensaje"))
+            .put("estado", estado).put("masAbajo", masAbajo)
+        return enviar("/api/ayuda-texto", cuerpo, nodos.filter { it.visible }.map { it.id }.toSet(), topeMs) { datos ->
+            Respuesta(
+                datos.optString("texto"), datos.optString("nodoId").ifBlank { null }.takeUnless { it == "null" },
+                datos.optDouble("confianza", 0.0), datos.optString("tipoMensaje"),
+                Accion.desde(datos.optString("accion")), datos.optString("textoBuscar").ifBlank { null }.takeUnless { it == "null" },
+                datos.optString("fuente").ifBlank { "texto" }
+            )
         }
     }
 
     /** CAPA 3: la captura reducida (JPEG base64) + los nodos. Respuesta de /api/ayuda (elementoId). */
-    fun pedirConImagen(imagenBase64: String, nodos: List<Nodo>, peticion: String, objetivo: String): Resultado {
-        val elementos = nodosJson(nodos.filter { it.clicable || it.editable }.take(80))
+    fun pedirConImagen(imagenBase64: String, nodos: List<Nodo>, peticion: String, objetivo: String, topeMs: Int): Resultado {
+        val visibles = nodos.filter { it.visible }
+        val elementos = nodosJson(visibles.filter { it.clicable || it.editable }.take(80))
         val cuerpo = JSONObject().put("imagen", imagenBase64).put("elementos", elementos)
             .put("peticion", peticion).put("objetivo", objetivo).put("modo", "app")
-        return enviar("/api/ayuda", cuerpo, nodos.map { it.id }.toSet()) { datos ->
-            Respuesta(datos.optString("texto"), datos.optString("elementoId").ifBlank { null }, datos.optDouble("confianza", 0.0), datos.optString("tipoMensaje"))
+        return enviar("/api/ayuda", cuerpo, visibles.map { it.id }.toSet(), topeMs) { datos ->
+            val nodoId = datos.optString("elementoId").ifBlank { null }.takeUnless { it == "null" }
+            Respuesta(datos.optString("texto"), nodoId, datos.optDouble("confianza", 0.0), datos.optString("tipoMensaje"),
+                if (nodoId != null) Accion.TOCAR else Accion.NINGUNA, fuente = "imagen")
         }
     }
 
-    private fun enviar(ruta: String, cuerpo: JSONObject, ids: Set<String>, leer: (JSONObject) -> Respuesta): Resultado {
+    private fun enviar(ruta: String, cuerpo: JSONObject, ids: Set<String>, topeMs: Int, leer: (JSONObject) -> Respuesta): Resultado {
+        if (topeMs < 1500) return Resultado.NoSeguro
         var conexion: HttpURLConnection? = null
         return try {
             conexion = (URL(BuildConfig.URL_SERVIDOR + ruta).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = TIEMPO_MAXIMO_MS
-                readTimeout = TIEMPO_MAXIMO_MS
+                connectTimeout = minOf(topeMs, 4000)
+                readTimeout = topeMs
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -80,10 +96,10 @@ object ClienteIA {
             conexion.outputStream.use { it.write(cuerpo.toString().toByteArray(Charsets.UTF_8)) }
             if (conexion.responseCode != HttpURLConnection.HTTP_OK) return Resultado.NoSeguro
             val texto = conexion.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            if (System.currentTimeMillis() - inicio > TIEMPO_MAXIMO_MS) return Resultado.NoSeguro
+            if (System.currentTimeMillis() - inicio > topeMs) return Resultado.NoSeguro
             val respuesta = leer(JSONObject(texto))
             val valida = respuesta.texto.isNotBlank() && respuesta.tipoMensaje in TIPOS &&
-                (respuesta.nodoId == null || respuesta.nodoId in ids)
+                (respuesta.nodoId == null || respuesta.nodoId in ids) && !PIDE_LLAMAR.containsMatchIn(respuesta.texto)
             if (!valida || respuesta.confianza < CONFIANZA_MINIMA) Resultado.NoSeguro else Resultado.Exito(respuesta)
         } catch (error: UnknownHostException) {
             Resultado.SinSenal

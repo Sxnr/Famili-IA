@@ -198,4 +198,39 @@ class MotorReglasTest {
         assertFalse(Objetivo.coincide("tetera", "pantalon"))
         assertEquals("Escribe pantalón y toca la lupa", Objetivo.rellenar("Escribe {objetivo} y toca la lupa", mapOf("objetivo" to "pantalón")))
     }
+
+    // ---------- v3: pantallas reales ----------
+
+    @Test fun resultados_reales_con_precio_partido_son_resultados_y_no_inicio() {
+        val pantalla = PantallasMl.resultadosRealesZapatillas()
+        assertEquals(2, MotorReglas.cantidadDePrecios(pantalla.filter { it.texto != "Mismo precio en 6 cuotas de \$ 4.165" }))
+        val r = evaluar(pantalla, objetivo = "zapatillas")
+        assertEquals(EstadoMl.RESULTADOS, r.estado)
+        assertEquals("ml_resultados_objetivo", r.plantillaId)
+        assertEquals("las zapatillas", r.valores["el_objetivo"])
+        assertEquals("z1", r.nodoId)
+        // sin objetivo también: muchas señales de lista
+        assertEquals(EstadoMl.RESULTADOS, evaluar(pantalla).estado)
+    }
+
+    @Test fun ficha_con_botones_fuera_de_pantalla_pide_bajar_sin_resaltar_lo_invisible() {
+        val pantalla = PantallasMl.fichaRealBotonesAbajo()
+        val r = evaluar(pantalla, objetivo = "zapatillas")
+        assertEquals(TipoResultado.INSTRUCCION, r.tipo)
+        assertEquals(EstadoMl.PRODUCTO_BAJAR, r.estado)
+        assertEquals("ml_producto_bajar", r.fraseId)
+        assertEquals(Accion.BAJAR, r.accion)
+        assertEquals("paginaFicha", r.nodoId)
+        assertNull(r.caja)
+        assertTrue(MotorReglas.hayMasAbajo(pantalla))
+        // "Medios de pago" escondido más abajo no pausa
+        assertFalse(r.tipo == TipoResultado.PAUSA_PAGO)
+    }
+
+    @Test fun ficha_con_botones_a_la_vista_no_cambia() {
+        val visible = PantallasMl.fichaRealBotonesAbajo().map { it.copy(visible = true) }
+        val r = evaluar(visible, objetivo = "zapatillas")
+        assertEquals(EstadoMl.PRODUCTO_VARIANTE, r.estado)
+        assertEquals("ml_elegir_talla", r.fraseId)
+    }
 }

@@ -6,9 +6,10 @@ object PantallasMl {
     private fun n(
         texto: String = "", desc: String = "", pista: String = "", idVista: String = "", clicable: Boolean = false,
         editable: Boolean = false, enfocado: Boolean = false, clave: Boolean = false,
-        caja: Caja = Caja(0, 0, 100, 100), padre: String? = null, id: String = "n${++siguiente}"
+        caja: Caja = Caja(0, 0, 100, 100), padre: String? = null, id: String = "n${++siguiente}",
+        visible: Boolean = true, desplazable: Boolean = false
     ) = Nodo(id, texto, desc, pista, idVista, if (editable) "android.widget.EditText" else "android.widget.TextView",
-        clicable, editable, enfocado, clave, caja, padre ?: if (clicable) id else null)
+        clicable, editable, enfocado, clave, caja, padre ?: if (clicable) id else null, visible, desplazable)
 
     fun inicio() = listOf(
         n(texto = "Buscar en Mercado Libre", idVista = "com.mercadolibre:id/search_bar", clicable = true, caja = Caja(40, 120, 900, 220)),
@@ -152,5 +153,52 @@ object PantallasMl {
         n(texto = "Revisa y confirma", caja = Caja(120, 100, 800, 200)),
         n(texto = "Total $ 19.990", caja = Caja(40, 1900, 1040, 1980)),
         n(texto = "Confirmar compra", clicable = true, caja = Caja(40, 2150, 1040, 2260))
+    )
+
+    /**
+     * Real (Mercado Libre, dic. 2026): resultados de "Zapatillas". La barra muestra la consulta
+     * como texto con el placeholder en la pista, y el precio viene partido: "$" y "37.990".
+     */
+    fun resultadosRealesZapatillas() = listOf(
+        n(desc = "Volver", clicable = true, caja = Caja(0, 110, 120, 230)),
+        n(texto = "Zapatillas", pista = "Buscar en Mercado Libre", clicable = true, caja = Caja(130, 120, 900, 220)),
+        n(texto = "Filtros (1)", clicable = true, caja = Caja(40, 260, 300, 330)),
+        n(texto = "Género", clicable = true, caja = Caja(320, 260, 520, 330)),
+        n(texto = "Talla", clicable = true, caja = Caja(540, 260, 700, 330)),
+        n(id = "z1", clicable = true, caja = Caja(20, 380, 1060, 900)),
+        n(texto = "OFERTA DEL DÍA", caja = Caja(400, 390, 700, 430), padre = "z1"),
+        n(texto = "Zapatillas Running Hombre Liviana", caja = Caja(400, 440, 1040, 540), padre = "z1"),
+        n(texto = "$", caja = Caja(400, 600, 430, 660), padre = "z1"),
+        n(texto = "37.990", caja = Caja(432, 600, 600, 660), padre = "z1"),
+        n(texto = "Envío gratis", caja = Caja(400, 700, 700, 750), padre = "z1"),
+        n(id = "z2", clicable = true, caja = Caja(20, 920, 1060, 1440)),
+        n(texto = "Zapatillas Urbanas Mujer", caja = Caja(400, 940, 1040, 1040), padre = "z2"),
+        n(texto = "$", caja = Caja(400, 1120, 430, 1180), padre = "z2"),
+        n(texto = "24.990", caja = Caja(432, 1120, 600, 1180), padre = "z2"),
+        n(texto = "Mismo precio en 6 cuotas de $ 4.165", caja = Caja(400, 1190, 1040, 1240), padre = "z2"),
+        n(id = "listaZ", desplazable = true, caja = Caja(0, 360, 1080, 2200))
+    )
+
+    /** Real: ficha de unas zapatillas con "Agregar al carrito" y las tallas más abajo (fuera de pantalla). */
+    fun fichaRealBotonesAbajo() = listOf(
+        n(desc = "Volver", clicable = true, caja = Caja(0, 110, 120, 230)),
+        n(desc = "Buscar", clicable = true, caja = Caja(700, 110, 820, 230)),
+        n(desc = "Compartir", clicable = true, caja = Caja(830, 110, 950, 230)),
+        n(desc = "Carrito", clicable = true, caja = Caja(960, 110, 1080, 230)),
+        n(texto = "Nuevo | +1000 vendidos", caja = Caja(40, 260, 600, 310)),
+        n(texto = "Zapatillas Running Hombre Liviana", caja = Caja(40, 320, 1040, 420)),
+        n(texto = "1 / 7", caja = Caja(40, 440, 160, 490)),
+        n(desc = "Imagen del producto", caja = Caja(0, 430, 1080, 1400)),
+        n(texto = "$", caja = Caja(40, 1440, 80, 1520)),
+        n(texto = "37.990", caja = Caja(82, 1440, 400, 1520)),
+        n(texto = "Mismo precio en 6 cuotas de $ 6.331", caja = Caja(40, 1530, 900, 1580)),
+        n(texto = "Llega gratis mañana", caja = Caja(40, 1600, 700, 1650)),
+        n(texto = "Color y Diseño: Negro", caja = Caja(40, 1700, 700, 1760)),
+        n(id = "paginaFicha", desplazable = true, caja = Caja(0, 240, 1080, 2200)),
+        // Más abajo, fuera de la pantalla: existen, pero no se resaltan
+        n(texto = "Talla:", caja = Caja(40, 2400, 300, 2460), visible = false),
+        n(texto = "40", clicable = true, caja = Caja(40, 2480, 180, 2600), visible = false),
+        n(texto = "Medios de pago", caja = Caja(40, 3000, 600, 3060), visible = false),
+        n(id = "agregarAbajo", texto = "Agregar al carrito", clicable = true, caja = Caja(40, 2800, 1040, 2910), visible = false)
     )
 }
