@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_nombre">Famili-IA</string>
+    <string name="app_subtitulo">Paso a Paso</string>
+    <string name="logo_descripcion">Famili-IA, Paso a Paso</string>
+    <!-- Debe coincidir con Paquetes.PERMITIDOS (lo verifica PaquetesTest). Separados por coma. -->
+    <string name="paquetes_permitidos" translatable="false">com.mercadolibre</string>
+    <string name="servicio_descripcion">Famili-IA mira tu pantalla solo cuando tocas AYUDA y la borra al tiro. Nunca mira tus pagos.</string>
+    <string name="servicio_resumen">Te ayuda a comprar en Mercado Libre, de a un paso.</string>
+    <string name="creditos_nombre">Famili-IA · Paso a Paso</string>
+    <string name="creditos">Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.</string>
+</resources>

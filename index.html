@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1D4ED8">
-  <meta name="description" content="Paso a Paso: ayudante para que las personas mayores compren solas en tiendas online.">
+  <meta name="description" content="Famili-IA (Paso a Paso): ayudante para que las personas mayores compren solas en tiendas online.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PEDIR AYUDA">
-  <title>Paso a Paso</title>
+  <title>Famili-IA · Paso a Paso</title>
   <!-- Solo archivos propios; la IA se consulta en el mismo dominio (/api/ayuda en Vercel) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="icons/icono.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icono-192.png">
+  <link rel="icon" href="marca/icono-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="marca/icono-192.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -37,7 +37,7 @@
             <div class="chat-cuerpo">
               <p class="chat-burbuja">Abuela, te mando tu ayudante para comprar por internet. Toca aquí para activar la ayuda</p>
               <button type="button" id="inc-enlace" class="chat-enlace">
-                <span aria-hidden="true">🔗</span> Activar Paso a Paso
+                <span aria-hidden="true">🔗</span> Activar Famili-IA
               </button>
             </div>
           </section>
@@ -74,7 +74,7 @@
         <!-- Asistente: UNA sola burbuja a la vez. Se vuelve a dibujar desde una plantilla en cada
              paso (la anterior y sus botones se eliminan del DOM). Va junto al objetivo y nunca tapa
              texto ni botones de la tienda. -->
-        <section id="tarjeta" class="conversacion" aria-label="Paso a Paso" role="status" aria-live="polite" hidden></section>
+        <section id="tarjeta" class="conversacion" aria-label="Famili-IA" role="status" aria-live="polite" hidden></section>
 
         <template id="plantilla-globo">
           <p id="globo-persona" class="globo-persona" hidden></p>
@@ -138,7 +138,7 @@
             <h2 id="menu-titulo">Menú de la demo</h2>
             <button type="button" id="menu-metricas" class="btn-control">Métricas</button>
             <button type="button" id="menu-creditos" class="btn-control">Créditos</button>
-            <p id="creditos" class="creditos" hidden>Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0. Capturas reales de Mercado Libre usadas solo para prueba, con datos personales ocultos.</p>
+            <p id="creditos" class="creditos" hidden>Famili-IA · Paso a Paso. Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0. Capturas reales de Mercado Libre usadas solo para prueba, con datos personales ocultos.</p>
             <button type="button" id="menu-salir" class="btn-control">Salir del modo</button>
             <button type="button" id="menu-cerrar" class="btn-secundario">Cerrar</button>
           </section>
@@ -147,7 +147,7 @@
         <!-- Ajustes de Paso a Paso -->
         <div id="ajustes" class="capa-modal" hidden>
           <section class="panel-modal" role="dialog" aria-modal="true" aria-labelledby="ajustes-titulo">
-            <h2 id="ajustes-titulo">Ajustes de Paso a Paso</h2>
+            <h2 id="ajustes-titulo">Ajustes de Famili-IA</h2>
             <div class="grupo-control" role="group" aria-labelledby="texto-titulo">
               <span id="texto-titulo" class="etiqueta-control">Tamaño del texto:</span>
               <button type="button" class="btn-control btn-texto" data-escala="1" aria-pressed="true" aria-label="Texto normal">A</button>

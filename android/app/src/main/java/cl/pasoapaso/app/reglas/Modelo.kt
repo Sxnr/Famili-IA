@@ -1,0 +1,65 @@
+package cl.pasoapaso.app.reglas
+
+/*
+ * Modelo del motor de reglas. Kotlin puro (sin clases de Android) para probarlo en la JVM.
+ */
+
+/** Rectángulo en píxeles de pantalla (igual que getBoundsInScreen). */
+data class Caja(val izquierda: Int, val arriba: Int, val derecha: Int, val abajo: Int) {
+    val ancho: Int get() = derecha - izquierda
+    val alto: Int get() = abajo - arriba
+    val vacia: Boolean get() = ancho <= 0 || alto <= 0
+
+    fun seCruzaCon(otra: Caja): Boolean =
+        izquierda < otra.derecha && otra.izquierda < derecha && arriba < otra.abajo && otra.arriba < abajo
+}
+
+/**
+ * Un elemento visible de la pantalla, YA enmascarado (nunca se guarda la versión original).
+ * [idClicable] es el id del ancestro tocable más cercano (o el propio, si es tocable).
+ */
+data class Nodo(
+    val id: String,
+    val texto: String = "",
+    val descripcion: String = "",
+    val pista: String = "",
+    val idVista: String = "",
+    val clase: String = "",
+    val clicable: Boolean = false,
+    val editable: Boolean = false,
+    val enfocado: Boolean = false,
+    val esClave: Boolean = false,
+    val caja: Caja,
+    val idClicable: String? = null
+) {
+    /** Todo lo legible del nodo, para buscar palabras. */
+    val todo: String get() = listOf(texto, descripcion, pista).filter { it.isNotBlank() }.joinToString(" ")
+}
+
+/** Lo que la persona pidió al tocar AYUDA. */
+enum class Peticion(val clave: String) {
+    COMPRAR("comprar"), NO_SE("no_se"), SEGURIDAD("seguridad");
+
+    companion object {
+        fun desde(clave: String?): Peticion? = entries.firstOrNull { it.clave == clave }
+    }
+}
+
+enum class TipoResultado { INSTRUCCION, PAUSA_PAGO, ALERTA_ESTAFA, SIN_RESOLVER }
+
+/** Pantallas de Mercado Libre que reconoce la capa 1. */
+enum class EstadoMl { INICIO, ESCRIBIENDO, RESULTADOS, PRODUCTO_TALLA, PRODUCTO_LISTO, CARRITO, PAGO, SOSPECHOSO, DESCONOCIDO }
+
+/**
+ * Respuesta del motor: qué frase decir (id de frases.json), sobre qué nodo y con qué explicación
+ * para "No entiendo". [frasesExtra] son frases que se dicen después (p. ej. las 3 reglas).
+ */
+data class Resultado(
+    val tipo: TipoResultado,
+    val estado: EstadoMl,
+    val fraseId: String? = null,
+    val explicacionId: String? = null,
+    val nodoId: String? = null,
+    val caja: Caja? = null,
+    val frasesExtra: List<String> = emptyList()
+)

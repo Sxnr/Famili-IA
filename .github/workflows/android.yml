@@ -1,0 +1,106 @@
+# Compila la APK de Famili-IA (app Android nativa) y la publica como Release prerelease.
+# - Genera en el runner los audios de Daniela que falten (o cuyo texto cambió) en res/raw.
+# - Corre las pruebas unitarias del motor de reglas y arma la APK firmada con la llave de DEMO.
+# Gradle se invoca directo (sin gradle-wrapper.jar), con una versión fija compatible con AGP 8.7.3.
+name: Android (APK Famili-IA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - android/**
+      - frases.json
+      - scripts/generar_voces.py
+      - .github/workflows/android.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GRADLE_VERSION: '8.14.3'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: ¿Faltan audios de Daniela en Android?
+        id: voces
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          raiz = pathlib.Path('.')
+          raw = raiz / 'android/app/src/main/res/raw'
+          registro_ruta = raiz / 'android/app/voces-generadas.json'
+          registro = json.loads(registro_ruta.read_text(encoding='utf-8')) if registro_ruta.exists() else {}
+          frases = json.loads((raiz / 'frases.json').read_text(encoding='utf-8'))['frases']
+          faltan = [f['id'] for f in frases if not (raw / f"{f['id']}.ogg").exists() or registro.get(f['id']) != f['texto'].strip()]
+          print(f"Faltan {len(faltan)} audios: {', '.join(faltan[:20])}")
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as salida:
+              salida.write(f"faltan={len(faltan)}\n")
+          PY
+
+      - name: Generar los audios que faltan (Piper, voz Daniela)
+        if: steps.voces.outputs.faltan != '0'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install piper-tts
+          mkdir -p "$RUNNER_TEMP/voz"
+          curl -fsSL -o "$RUNNER_TEMP/voz/es_AR-daniela-medium.onnx" \
+            https://huggingface.co/mathigatti/piper-es_AR-daniela-medium/resolve/main/es_AR-daniela-medium.onnx
+          curl -fsSL -o "$RUNNER_TEMP/voz/es_AR-daniela-medium.onnx.json" \
+            https://huggingface.co/mathigatti/piper-es_AR-daniela-medium/resolve/main/es_AR-daniela-medium.onnx.json
+          python scripts/generar_voces.py "$RUNNER_TEMP/voz/es_AR-daniela-medium.onnx" --solo-android-faltantes
+
+      - name: Pruebas unitarias del motor de reglas
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Compilar la APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+
+      - name: Nombrar la APK
+        run: |
+          mkdir -p salida
+          cp android/app/build/outputs/apk/debug/app-debug.apk "salida/PasoAPaso-${{ github.run_number }}.apk"
+          ls -la salida
+
+      - name: Publicar el Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Famili-IA ${{ github.run_number }} (APK de prueba)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: salida/PasoAPaso-${{ github.run_number }}.apk
+          body: |
+            **Famili-IA · Paso a Paso** — APK de prueba.
+
+            Instalar en Android 11+. Activar Famili-IA en Accesibilidad.
+
+            - Descárgala desde el celular, permite "instalar apps desconocidas" para el navegador y acepta el aviso de Play Protect.
+            - Si Android dice que el ajuste está restringido: Ajustes → Apps → Famili-IA → ⋮ → Permitir ajustes restringidos.
+            - Firmada con una llave de DEMO (no secreta): cada versión se instala encima de la anterior.
+            - Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.

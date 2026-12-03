@@ -72,7 +72,7 @@ async function prepararIA(page, modo, vigenciaInstruccionMs = 15000) {
 /* ---------- Ayudantes ---------- */
 
 async function completarIncorporacion(page) {
-  await page.getByRole('button', { name: /Activar Paso a Paso/ }).click();
+  await page.getByRole('button', { name: /Activar Famili-IA/ }).click();
   await page.getByRole('button', { name: 'Está bien' }).click();
 }
 
@@ -203,7 +203,7 @@ test('0. Incorporación en 2 toques, con un único permiso y sin contraseña ni 
   const camposProhibidos = 'input[type="password"], input[type="email"], input[autocomplete*="password"], input[autocomplete="email"]';
   await expect(page.locator('.chat-burbuja')).toContainText('Abuela, te mando tu ayudante para comprar por internet');
   await expect(page.locator(`#incorporacion ${camposProhibidos}`)).toHaveCount(0);
-  await page.getByRole('button', { name: /Activar Paso a Paso/ }).click();
+  await page.getByRole('button', { name: /Activar Famili-IA/ }).click();
   await expect(page.locator('#inc-permiso')).toHaveText(/Para ayudarte, miraré tu pantalla solo cuando toques AYUDA\. La borro al tiro y nunca miro tu banco\./);
   await expect(page.locator('#incorporacion input')).toHaveCount(0);
   await page.getByRole('button', { name: 'Está bien' }).click();
@@ -211,7 +211,7 @@ test('0. Incorporación en 2 toques, con un único permiso y sin contraseña ni 
   await expect(page.locator('.icono-app')).toHaveText(['Pedir ayuda', 'TiendaFácil', 'Tienda real (prueba)']);
   await expect(page.locator('.chat-contacto')).toHaveText('Sofía (tu nieta)');
   await expect(page.locator('#btn-ayuda')).toBeHidden();
-  await expect(page.locator('#tarjeta-texto')).toHaveText('Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda.');
+  await expect(page.locator('#tarjeta-texto')).toHaveText('Hola, soy Famili-IA. Si no sabes qué hacer, toca Pedir ayuda.');
 });
 
 test('1. Sin tocar AYUDA no aparece ninguna burbuja ni alerta en todo el recorrido', async ({ page }) => {
@@ -592,7 +592,7 @@ test('12. Accesibilidad: botones con nombre y de al menos 56px, nombres de apps 
 test('13. PWA: manifest con share_target, instalable y funciona sin internet', async ({ page, context }) => {
   const manifest = JSON.parse(fs.readFileSync(path.join(RAIZ, 'manifest.json'), 'utf8'));
   expect(manifest).toMatchObject({
-    name: 'Paso a Paso', short_name: 'PEDIR AYUDA', display: 'standalone', orientation: 'portrait',
+    name: 'Famili-IA · Paso a Paso', short_name: 'Famili-IA', display: 'standalone', orientation: 'portrait',
     theme_color: '#1D4ED8', background_color: '#FAF7F0', start_url: './'
   });
   expect(manifest.share_target).toMatchObject({ method: 'POST', enctype: 'multipart/form-data' });

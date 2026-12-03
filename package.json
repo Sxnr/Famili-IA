@@ -2,9 +2,10 @@
   "name": "paso-a-paso",
   "version": "1.0.0",
   "private": true,
-  "description": "Prototipo: asistente con IA simulada para que personas mayores compren solas en tiendas online.",
+  "description": "Famili-IA (Paso a Paso): asistente para que personas mayores compren solas en tiendas online.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:api": "node --test pruebas-api/ayuda-texto.prueba.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

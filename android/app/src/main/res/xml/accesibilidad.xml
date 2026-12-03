@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Servicio de accesibilidad de Paso a Paso.
+  - Solo recibe eventos de las apps permitidas (paquetes_permitidos = Paquetes.PERMITIDOS).
+  - Lee la pantalla y toma la captura SOLO cuando la persona toca AYUDA (ver PasoAPasoService).
+  - typeViewClicked: solo para la vibración suave cuando se toca otro lugar (opcional).
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/servicio_descripcion"
+    android:summary="@string/servicio_resumen"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:notificationTimeout="300"
+    android:packageNames="@string/paquetes_permitidos"
+    android:settingsActivity="cl.pasoapaso.app.ui.MainActivity" />

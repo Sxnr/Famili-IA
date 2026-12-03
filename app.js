@@ -1,6 +1,6 @@
 'use strict';
 /*
- * app.js — El asistente "Paso a Paso" (app móvil PWA, con un teléfono simulado).
+ * app.js — El asistente Famili-IA ("Paso a Paso") (app móvil PWA, con un teléfono simulado).
  *
  * PRINCIPIO CENTRAL: un toque en AYUDA = UNA captura = UNA ayuda. Nada es automático.
  * La persona mayor decide cuándo pedir ayuda: sin tocar AYUDA el asistente nunca
@@ -41,8 +41,8 @@
   const PRODUCTO_POR_DEFECTO = 'lo que buscas';
 
   const MENSAJES = Object.freeze({
-    bienvenida: 'Hola, soy Paso a Paso. Cuando no sepas qué hacer en una tienda, toca el botón azul que dice Pedir ayuda y yo te digo dónde tocar, de a un paso.',
-    bienvenidaGlobo: 'Hola, soy Paso a Paso. Si no sabes qué hacer, toca Pedir ayuda.',
+    bienvenida: 'Hola, soy Famili-IA, tu ayuda paso a paso. Cuando no sepas qué hacer en Mercado Libre, toca el botón AYUDA y yo te digo dónde tocar.',
+    bienvenidaGlobo: 'Hola, soy Famili-IA. Si no sabes qué hacer, toca Pedir ayuda.',
     queNecesitas: '¿Qué necesitas?',
     queComprar: '¿Qué quieres comprar?',
     siguiente: 'Si necesitas más ayuda, toca AYUDA.',
@@ -464,7 +464,7 @@
     ui.btnAyuda.hidden = !enTienda || estado.escudoActivo || burbujaEnCaptura;
     ui.btnAyuda.classList.toggle('btn-ayuda-pausa', enPausa);
     ui.btnAyudaTexto.textContent = enPausa ? 'EN PAUSA' : 'AYUDA';
-    ui.btnAyuda.setAttribute('aria-label', enPausa ? 'Paso a Paso en pausa' : 'AYUDA');
+    ui.btnAyuda.setAttribute('aria-label', enPausa ? 'Famili-IA en pausa' : 'AYUDA');
     ui.contenido.classList.toggle('mostrando', estado.modo === 'mostrando');
     if (enTienda) evitarQueElBotonTape();
   }

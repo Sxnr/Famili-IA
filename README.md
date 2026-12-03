@@ -1,12 +1,14 @@
-# Paso a Paso
+<p align="center"><img src="marca/logo-vertical-recortado.png" alt="Famili-IA, Paso a Paso" width="220"></p>
+
+# Famili-IA · Paso a Paso
 
 > Prototipo de hackathon · datos ficticios · IA real con Google Gemini (y respaldo local)
 
-**Paso a Paso** es una **app móvil** (PWA instalable) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
+**Famili-IA** (*Paso a Paso*) es una **app móvil** (PWA instalable, y ahora también [app Android nativa](ANDROID.md)) para que **las personas mayores compren solas en una tienda online**. Cuando no sabe qué hacer, la persona toca el botón azul **AYUDA**. La app mira la pantalla **una sola vez** y le dice, con voz y en un globo de chat, **dónde tocar**. Si detecta una estafa, la advierte.
 
 **Ábrela en el celular:** en tu dominio de Vercel (por ejemplo `https://hackaton-sxnr.vercel.app`). La versión de GitHub Pages <https://sxnr.github.io/hackaton/> funciona con el respaldo local, sin IA.
 
-![Código QR para abrir Paso a Paso en el celular](qr-pages.svg)
+![Código QR para abrir Famili-IA en el celular](qr-pages.svg)
 
 ![El recorrido en un Pixel 7](docs/recorrido.png)
 
@@ -151,18 +153,37 @@ Es el **tercer ícono** del inicio. Usa **6 capturas reales de la app de Mercado
 
 **Cómo generar los audios:** en GitHub ve a **Actions → "Voces (Daniela, Piper)" → Run workflow** (rama `main`). También corre solo cada vez que cambia `frases.json` en `main`. El bot sube `audio/*.ogg` y `audio/indice.json`, y Vercel los publica en el siguiente deploy.
 
-**Créditos:** Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.
+**Créditos:** Famili-IA · Paso a Paso. Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.
 
 ## Modo "Compartir captura" (tiendas reales)
 
-En Android, Paso a Paso aparece en el menú **Compartir** de cualquier app gracias al `share_target` del manifest. Así funciona:
+En Android, Famili-IA aparece en el menú **Compartir** de cualquier app gracias al `share_target` del manifest. Así funciona:
 
-1. La persona saca una captura de su tienda real, la comparte con Paso a Paso y elige qué necesita.
+1. La persona saca una captura de su tienda real, la comparte con Famili-IA y elige qué necesita.
 2. La app envía la imagen al Worker, reducida a 720px y en JPEG 0.7.
 3. Dibuja **una** burbuja y una marca de dónde tocar, y la lee en voz alta: *"Ahora vuelve a tu tienda y toca donde te marqué."*
 4. La imagen **se borra al cerrar o a los 2 minutos**, lo que pase primero.
 
 El service worker recibe la imagen en memoria y la entrega una sola vez: nunca la guarda en caché.
+
+## App Android nativa (Mercado Libre real)
+
+La carpeta `android/` tiene la app nativa **Famili-IA** para Android 11 o superior. Funciona **sobre la app oficial de Mercado Libre** con un servicio de accesibilidad y el botón AYUDA flotante.
+
+- Analiza en 3 capas: reglas locales sin internet, IA de texto (`/api/ayuda-texto`) y, si se activa, IA con imagen.
+- El workflow `android.yml` compila la APK y la publica en **Releases**.
+- La guía completa (instalar, permisos, "ajustes restringidos" y variables `PROVEEDOR_TEXTO` y `CLAVE_TEXTO` de Vercel) está en **[ANDROID.md](ANDROID.md)**.
+
+## Marca
+
+- **Nombre:** **Famili-IA**, con el subtítulo *Paso a Paso*. El `applicationId` sigue siendo `cl.pasoapaso.app`, para que cada versión se instale encima de la anterior.
+- **Archivos:** los de la marca están en `marca/` y no se modifican. Los íconos de Android se generan con `python scripts/iconos_android.py`. La web usa `marca/icono-192.png` y `marca/icono-512.png` en el manifest y como favicon.
+- **Colores:**
+  - Marino `#0B2545`: títulos y barra superior de las pantallas propias.
+  - Naranjo de marca `#FD6C38`: solo decorativo, nunca en botones ni alertas.
+  - Azul del asistente `#1D4ED8`: burbuja AYUDA, globos y resaltado.
+  - Naranjo `#B45309` y ámbar `#FCD34D`: solo alertas.
+  - Fondo hueso `#FAF7F0`.
 
 ## Instalar en Android
 
@@ -218,6 +239,11 @@ Están en **Ajustes → Métricas** o con la tecla **M**.
 | `futuro/cloudflare-worker/` | Alternativa anterior en Cloudflare (no se usa) |
 | `manifest.json`, `service-worker.js`, `icons/` | PWA y `share_target` |
 | `tests/recorrido.spec.js` | Pruebas e2e |
+| `android/` | App Android nativa Famili-IA (ver [ANDROID.md](ANDROID.md)) |
+| `api/ayuda-texto.js`, `api/_texto.js`, `api/_http.js` | Capa 2 de la app Android: IA de texto gratuita (Groq / OpenRouter / Gemini) y piezas HTTP compartidas |
+| `pruebas-api/` | Pruebas del servidor (`npm run test:api`) |
+| `marca/`, `scripts/iconos_android.py` | Logo e íconos de Famili-IA y su generador para Android |
+| `.github/workflows/android.yml` | Compila la APK y la publica como Release |
 
 ## Pruebas
 

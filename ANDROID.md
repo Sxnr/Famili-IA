@@ -1,0 +1,106 @@
+# Famili-IA · Paso a Paso — app Android
+
+App nativa para Android 11 o superior que acompaña a una persona mayor **dentro de la app oficial de Mercado Libre**. Aparece un botón azul **AYUDA**. Cuando la persona lo toca, Famili-IA mira la pantalla **una vez**, le dice con voz y en una burbuja **dónde tocar**, y borra la captura al tiro.
+
+- **Principio:** un toque = una captura interna = una ayuda. Nada pasa solo.
+- No hay cuentas, ni inicio de sesión, ni publicidad, ni analítica.
+- **Nunca mira el pago:** en "Finaliza tu compra", "Pagar y finalizar", "Medios de pago", en los campos de tarjeta o en una pantalla protegida (FLAG_SECURE), queda **EN PAUSA**.
+
+## 1. Compilar la APK (GitHub Actions)
+
+El workflow `.github/workflows/android.yml` compila y publica la APK.
+
+- **Se lanza solo** cuando hay un push a `main` que cambia `android/**` o `frases.json`.
+- **Para lanzarlo a mano:** en GitHub, ve a **Actions → "Android (APK Famili-IA)" → Run workflow** y elige `main`.
+
+Esto es lo que hace:
+
+1. Genera en el runner los audios de Daniela que faltan en `res/raw`, o los de frases cuyo texto cambió. Usa Piper y ffmpeg.
+2. Corre las pruebas unitarias del motor de reglas (`gradle testDebugUnitTest`).
+3. Compila con `gradle assembleDebug`, usando Gradle 8.14.3 instalado por `gradle/actions/setup-gradle`. No usa `gradle-wrapper.jar`.
+4. Publica un **Release** *prerelease* con la tag `apk-<número>` y la APK `PasoAPaso-<número>.apk`.
+
+Para compilar en tu computador necesitas JDK 17, el Android SDK 35 y Gradle 8.9 o superior:
+
+```bash
+cd android && gradle testDebugUnitTest assembleDebug
+```
+
+## 2. Descargar e instalar en el celular
+
+1. En el celular, abre `https://github.com/Sxnr/hackaton/releases` en Chrome.
+2. Abre el Release más nuevo (**Famili-IA N**) y toca **PasoAPaso-N.apk** en "Assets".
+3. Chrome pregunta si quieres permitir la instalación desde esta fuente. Toca **Configuración → Permitir de esta fuente** y vuelve atrás.
+4. Toca **Instalar**. Si aparece **Play Protect** ("App no reconocida"), toca **Más detalles → Instalar de todas formas**. Es normal: la app no viene de Play Store.
+5. Las versiones nuevas se instalan **encima** de la anterior, porque todas usan la misma llave de demo (`android/keystore/`, que no es secreta).
+
+## 3. Activar los permisos (una sola vez)
+
+La app guía estos pasos con la voz de Daniela:
+
+1. **Bienvenida:** "Para ayudarte, miraré tu pantalla solo cuando toques AYUDA…". Toca **Está bien**.
+2. **Activar la ayuda:** toca **Abrir ajustes**. En **Accesibilidad**, busca **Famili-IA**, actívalo y acepta.
+3. **Si el interruptor está gris o dice "Ajuste restringido"** (Android 13 o superior, con apps instaladas fuera de Play Store), la app lo detecta al volver y muestra la ayuda:
+   - Toca **Abrir información de la app**.
+   - Toca los **tres puntos ⋮** arriba a la derecha.
+   - Elige **Permitir ajustes restringidos** y confirma con tu huella o PIN.
+   - Vuelve a **Accesibilidad** y activa Famili-IA.
+4. **¡Listo!** Toca **Abrir Mercado Libre**. El botón AYUDA aparece abajo a la derecha.
+
+El único permiso especial es el servicio de accesibilidad. El manifiesto solo pide `INTERNET` y `VIBRATE`. La burbuja es una ventana `TYPE_ACCESSIBILITY_OVERLAY`, así que no necesita "mostrar sobre otras apps".
+
+## 4. Configurar la IA de texto en Vercel (capa 2)
+
+En Vercel, entra a tu proyecto → **Settings → Environment Variables** y agrega:
+
+| Variable | Valor |
+|---|---|
+| `PROVEEDOR_TEXTO` | `groq` (por defecto), `openrouter` o `gemini` |
+| `CLAVE_TEXTO` | La clave de ese proveedor: Groq en <https://console.groq.com/keys>, OpenRouter en <https://openrouter.ai/keys>, Gemini en <https://aistudio.google.com> |
+| `MODELO_TEXTO` | Opcional. Por defecto: `llama-3.3-70b-versatile` (Groq), `meta-llama/llama-3.3-70b-instruct:free` (OpenRouter), el Flash de `api/_proveedores.js` (Gemini) |
+
+Después haz **Redeploy**. Ten en cuenta:
+
+- La clave **nunca** va en el repo ni en la APK.
+- Si el proveedor retira un modelo, cambia solo `MODELO_TEXTO`.
+- **Capa 3 (con imagen):** usa `/api/ayuda`, que ya existe y lee `GEMINI_API_KEY` (ver README). Viene **apagada**; se enciende en la app, en Ajustes → "Mirar con imagen".
+- **Dominio:** la app llama a `https://hackaton-sxnr.vercel.app`. Si el tuyo es otro, cambia `pasoapaso.servidor` en `android/gradle.properties` y vuelve a correr el workflow.
+
+## 5. Cómo funciona por dentro
+
+- **`PasoAPasoService`** es un AccessibilityService que solo recibe eventos de `com.mercadolibre`.
+  - La lista de apps permitidas está en `Paquetes.PERMITIDOS` y en `strings.xml`. Una prueba unitaria verifica que coincidan.
+  - Fuera de Mercado Libre, el botón se oculta.
+- **Al tocar AYUDA:**
+  1. Si todavía no sabe lo que la persona quiere, pregunta "¿Qué necesitas?", con 3 botones grandes y el campo opcional "¿Qué quieres comprar?".
+  2. Lee el árbol de accesibilidad y **enmascara cada nodo al momento**: claves, tarjetas de 13 a 19 dígitos, RUT, CVV, correos, teléfonos y direcciones pasan a `[OCULTO]`.
+  3. **Capa 1, reglas locales** (`reglas/MotorReglas.kt`, Kotlin puro, sin internet). Reconoce el inicio, la búsqueda, los resultados, el producto con o sin talla, el carrito, el pago (pausa) y los mensajes sospechosos (alerta con las 3 reglas).
+  4. **Capa 2, IA de texto**, si las reglas no alcanzan. Envía solo la lista enmascarada a `/api/ayuda-texto`, con un tope de 6 s. Si la confianza es menor a 0.7, o algo falla: "No estoy seguro. ¿Quieres llamar a un familiar?".
+  5. **Capa 3, IA con imagen**, solo si está activada. Envía un JPEG de 720 px con calidad 0.7.
+  6. **Borrado:** se reciclan los nodos y se liberan el Bitmap y el HardwareBuffer. No se escribe nada a disco ni a los registros. Las métricas cuentan capturas tomadas, borradas y guardadas (siempre 0).
+  7. Muestra **una** instrucción: un borde azul de 4 dp sobre el objetivo, el resto oscurecido al 25 % y una burbuja con colita que no tapa el objetivo. La burbuja trae Repetir, No entiendo, Ocultar y Cambiar lo que busco. Al tocar fuera se cierra y queda "Si necesitas más ayuda, toca AYUDA.".
+- **Sin tocar AYUDA**, el servicio solo hace dos cosas. Ninguna se guarda ni se envía:
+  - muestra u oculta el botón según la app activa;
+  - lo aparta del teclado y de "Agregar al carrito", "Comprar ahora" o un precio.
+- **Voz:**
+  - Las frases fijas suenan con la voz Daniela: `res/raw/<id>.ogg`, generados desde `frases.json`.
+  - Las respuestas de la IA usan TextToSpeech en español (es-CL, luego es-US, luego es-ES), a velocidad 0.9, o 0.75 en "Voz más lenta".
+
+## 6. Qué está probado y qué no
+
+**Probado:**
+
+- La APK compila con AGP 8.7.3 y Kotlin 2.0.21, con `minSdk` 30 y `targetSdk` 35.
+- Las pruebas unitarias del motor de reglas y del enmascarado pasan. Usan listas de nodos falsas que imitan Mercado Libre: inicio, búsqueda, resultados, producto sin talla, producto con talla, carrito, pago, formulario de tarjeta, mensaje sospechoso, tarjeta, RUT, clave, CVV y direcciones.
+- La APK solo pide `INTERNET` y `VIBRATE`, tiene la etiqueta "Famili-IA" y está firmada con la llave de demo.
+- Las pruebas del servidor (`npm run test:api`) pasan: validación, nodo inventado, origen, sin clave, proveedores y enmascarado.
+
+**No se pudo probar sin un teléfono real con Mercado Libre:**
+
+- Los textos y los `viewIdResourceName` reales de cada pantalla de Mercado Libre. Las reglas buscan textos visibles, como "Buscar en Mercado Libre", "Agregar al carrito" y "Continuar". Si Mercado Libre cambia sus textos, hay que ajustarlas.
+- La posición exacta de la burbuja y del resaltado en distintos tamaños de pantalla, con barra de gestos o con teclado.
+- Que Mercado Libre marque su pantalla de pago con FLAG_SECURE. Igual se pausa por sus textos.
+- La detección de "ajustes restringidos" en cada fabricante (Samsung, Xiaomi, Motorola…).
+- El comportamiento de TalkBack junto con Famili-IA.
+
+**Créditos:** Famili-IA · Paso a Paso. Voz: Daniela (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.

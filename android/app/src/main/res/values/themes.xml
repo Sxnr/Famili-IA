@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Tema.PasoAPaso" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/azul</item>
+        <item name="colorPrimaryDark">@color/azul_oscuro</item>
+        <item name="colorAccent">@color/azul</item>
+        <item name="android:windowBackground">@color/hueso</item>
+        <item name="android:statusBarColor">@color/marino</item>
+        <item name="android:textColorPrimary">@color/tinta</item>
+    </style>
+</resources>

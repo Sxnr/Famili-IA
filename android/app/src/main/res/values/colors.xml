@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Colores fijos de Paso a Paso (contraste ≥ 4.5:1 con su texto) -->
+    <!-- Marca Famili-IA: marino para títulos y barra superior; naranjo SOLO decorativo (nunca botones ni alertas) -->
+    <color name="marino">#0B2545</color>
+    <color name="naranjo_marca">#FD6C38</color>
+    <!-- Asistente y alertas (no cambian) -->
+    <color name="azul">#1D4ED8</color>
+    <color name="azul_oscuro">#1E3A8A</color>
+    <color name="naranjo">#B45309</color>
+    <color name="ambar">#FCD34D</color>
+    <color name="hueso">#FAF7F0</color>
+    <color name="tinta">#1F2937</color>
+    <color name="blanco">#FFFFFF</color>
+    <color name="verde">#166534</color>
+</resources>
