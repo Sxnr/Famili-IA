@@ -44,15 +44,7 @@ object MotorReglas {
         Regex("devolucion gratis|compra protegida"), Regex("^descripcion$|caracteristicas del producto"), Regex("^stock disponible|^cantidad")
     )
 
-    /** Selectores de variantes: etiqueta normalizada → id de frase (ml_elegir_<id>). */
-    private val VARIANTES = listOf(
-        "talla" to "talla", "color" to "color", "capacidad" to "capacidad", "tamano" to "tamano",
-        "modelo" to "modelo", "elige" to "opcion", "selecciona" to "opcion"
-    )
-    /** "Talla: 40", "Color: Negro", "Capacidad: 128 GB" → ya elegida. "Talla:" sola → pendiente. */
-    private val ELEGIDA = Regex("^(talla|color( y diseno)?|capacidad|tamano|modelo)\\s*:\\s*\\S")
-
-    fun evaluar(nodos: List<Nodo>, peticion: Peticion, objetivo: String = ""): Resultado {
+    fun evaluar(nodos: List<Nodo>, peticion: Peticion, objetivo: String = "", memoria: Map<String, String> = emptyMap()): Resultado {
         val visibles = nodos.filter { it.visible }
         val textos = visibles.map { normalizar(it.todo) }
         val obj = Objetivo.limpio(objetivo)
@@ -67,7 +59,16 @@ object MotorReglas {
         if (senales >= (if (peticion == Peticion.SEGURIDAD) 1 else 2)) {
             return Resultado(TipoResultado.ALERTA_ESTAFA, EstadoMl.SOSPECHOSO, fraseId = "ml_alerta_estafa", frasesExtra = REGLAS, accion = Accion.NINGUNA)
         }
-        if (peticion == Peticion.SEGURIDAD) return sinResolver() // sin señales: lo decide la capa 2
+        if (peticion == Peticion.SEGURIDAD) {
+            // "¿Esto es seguro?" en una ficha: responde por la tienda visible y da el paso siguiente
+            if (pareceFicha(visibles, textos)) {
+                val paso = Ficha.evaluar(nodos, obj, memoria)
+                val vendedor = Ficha.vendedor(visibles)
+                return paso.copy(antesId = if (vendedor != null) "ml_seguro_tienda" else "ml_seguro_ficha",
+                    valores = paso.valores + ("vendedor" to (vendedor ?: "")))
+            }
+            return sinResolver() // sin señales: lo decide la capa 2
+        }
 
         // 3. Escribiendo la búsqueda (campo con foco)
         visibles.firstOrNull { it.editable && it.enfocado && esBuscador(it) }?.let {
@@ -90,15 +91,8 @@ object MotorReglas {
         val senalesResultados = SENALES_RESULTADOS.count { r -> textos.any { r.containsMatchIn(it) } } + (if (carritosChicos) 1 else 0)
         val senalesFicha = SENALES_FICHA.count { r -> textos.any { r.containsMatchIn(it) } }
 
-        // 5. Producto con el botón a la vista: primero las variantes sin elegir, después Agregar al carrito
-        if ((agregar != null || comprarAhora != null) && !carritosChicos) {
-            variantePendiente(visibles)?.let { (tipo, nodo) ->
-                return instruccion(EstadoMl.PRODUCTO_VARIANTE, "ml_elegir_$tipo", nodo, nodos, obj, explicacion = "ml_elegir_explicacion",
-                    accion = Accion.ELEGIR_VARIANTE)
-            }
-            return if (agregar != null) instruccion(EstadoMl.PRODUCTO_LISTO, "ml_producto_agregar", agregar, nodos, obj)
-            else instruccion(EstadoMl.PRODUCTO_LISTO, "ml_producto_comprar", comprarAhora!!, nodos, obj)
-        }
+        // 5. Producto con el botón a la vista: variantes (talla primero), lo ya elegido y Agregar al carrito
+        if ((agregar != null || comprarAhora != null) && !carritosChicos) return Ficha.evaluar(nodos, obj, memoria)
 
         // 6. Resultados ANTES que inicio: el buscador tiene la consulta (o coincide con el objetivo),
         //    o la pantalla tiene 3+ señales de lista. Nunca se confunde con el inicio.
@@ -125,15 +119,7 @@ object MotorReglas {
         }
 
         // 8. Ficha con los botones fuera de la pantalla: una variante visible sin elegir, o "baja un poco"
-        if (esFicha) {
-            variantePendiente(visibles)?.let { (tipo, nodo) ->
-                return instruccion(EstadoMl.PRODUCTO_VARIANTE, "ml_elegir_$tipo", nodo, nodos, obj, explicacion = "ml_elegir_explicacion",
-                    accion = Accion.ELEGIR_VARIANTE)
-            }
-            val desplazable = principalDesplazable(visibles)
-            return Resultado(TipoResultado.INSTRUCCION, EstadoMl.PRODUCTO_BAJAR, fraseId = "ml_producto_bajar",
-                explicacionId = "ml_bajar_explicacion", nodoId = desplazable?.id, caja = null, accion = Accion.BAJAR)
-        }
+        if (esFicha) return Ficha.evaluar(nodos, obj, memoria)
 
         // 9. Inicio: el buscador con el placeholder "Buscar en Mercado Libre" y sin lista de resultados
         if (senalesResultados < 3) buscarPlaceholder(visibles)?.let {
@@ -187,33 +173,12 @@ object MotorReglas {
         return SENALES_RIESGO.count { it.containsMatchIn(todo) }
     }
 
-    /**
-     * Primera variante sin elegir: una etiqueta "Talla:" / "Color" / "Elige…" sin valor, cuando no
-     * hay otra etiqueta del mismo tipo con valor ("Color: Negro") ni una opción marcada.
-     * Devuelve el tipo y el nodo a marcar: la primera opción tocable debajo de la etiqueta.
-     */
-    private fun variantePendiente(nodos: List<Nodo>): Pair<String, Nodo>? {
-        for (n in nodos) {
-            val t = normalizar(n.todo).trimEnd(':', ' ')
-            if (t.length > 30) continue // un título o descripción largo, no un selector
-            val (clave, tipo) = VARIANTES.firstOrNull { (clave, _) -> t == clave || t.startsWith("$clave ") || t.startsWith("$clave:") } ?: continue
-            if (ELEGIDA.containsMatchIn(normalizar(n.todo))) continue
-            if (clave in listOf("elige", "selecciona") && t.contains(":") ) continue
-            // ¿Hay otra etiqueta del mismo tipo con valor? ("Color: Negro" o "Talla elegida")
-            val yaElegida = nodos.any { o ->
-                val ot = normalizar(o.todo)
-                (ELEGIDA.containsMatchIn(ot) && ot.startsWith(clave)) || ot.startsWith("$clave elegid") || ot.startsWith("$clave seleccionad") ||
-                    (o.descripcion.isNotBlank() && normalizar(o.descripcion).let { d -> d.contains("seleccionad") && d.contains(clave) })
-            }
-            if (yaElegida) continue
-            val opcion = nodos.firstOrNull { o ->
-                o.id != n.id && (o.clicable || o.idClicable != null) && !o.caja.vacia && o.caja.arriba >= n.caja.arriba &&
-                    o.caja.arriba - n.caja.abajo < 400 && normalizar(o.todo).let { it.isNotBlank() && it.length <= 25 && !PRECIO.containsMatchIn(it) &&
-                        !it.contains("carrito") && !it.contains("comprar") }
-            }
-            return tipo to (opcion ?: n)
-        }
-        return null
+    /** ¿Parece la ficha de un producto? (para "¿Esto es seguro?"). */
+    private fun pareceFicha(visibles: List<Nodo>, textos: List<String>): Boolean {
+        val precios = cantidadDePrecios(visibles)
+        val senalesFicha = SENALES_FICHA.count { r -> textos.any { r.containsMatchIn(it) } }
+        val conBoton = textos.any { it.contains("agregar al carrito") || it.contains("comprar ahora") }
+        return precios in 1..4 && (senalesFicha >= 2 || conBoton && senalesFicha >= 1)
     }
 
     private fun esBuscador(nodo: Nodo): Boolean {
@@ -280,6 +245,11 @@ object MotorReglas {
         plantilla: String? = null, explicacion: String = "${fraseId}_explicacion", accion: Accion = Accion.TOCAR
     ): Resultado {
         val destino = objetivoDe(nodo, nodos)
+        // Nunca se marca la barra de abajo, la de arriba ni publicidad: mejor orientar a bajar
+        if (Ficha.esNavegacion(destino, nodos) && !(estado == EstadoMl.INICIO)) {
+            return Resultado(TipoResultado.INSTRUCCION, EstadoMl.DESCONOCIDO, fraseId = "ml_bajar", explicacionId = "ml_bajar_explicacion",
+                nodoId = principalDesplazable(nodos.filter { it.visible })?.id, accion = Accion.BAJAR)
+        }
         val conObjetivo = plantilla != null && obj.isNotBlank()
         return Resultado(
             TipoResultado.INSTRUCCION, estado, fraseId = fraseId, explicacionId = explicacion,

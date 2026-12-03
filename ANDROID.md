@@ -87,6 +87,15 @@ Después haz **Redeploy**. Ten en cuenta:
   5. **Capa 3, IA con imagen**, como último intento (se puede apagar). Envía un JPEG de 720 px con calidad 0.7.
   6. Todo con IA tiene un tope total de 10 s, con los tres puntitos a la vista. Si nada resuelve: **orientación** (bajar → "¿Qué ves ahora?" con Productos, Un producto, El carrito y Un pago → volver atrás).
   - Lee el árbol **completo** de la ventana, también lo que está fuera de la pantalla (para saber que "Agregar al carrito" existe más abajo), pero solo resalta lo visible.
+  - **Ficha de producto, paso a paso** (`reglas/Ficha.kt`), cada vez que se toca AYUDA:
+    1. Lee las variantes ("Etiqueta: Valor" en uno o dos nodos). Está **elegida** si tiene un valor real ("Talla: 43", "Color y Diseño: Negro"), si una opción está marcada (isSelected, isChecked o "seleccionado") o si la persona tocó esa talla en esta misma ficha (memoria de la sesión: solo el texto de la opción, se borra al salir de la ficha).
+    2. Si falta alguna, la pide con **la talla primero** y resalta el grupo de opciones: "Toca tu talla. Aquí están las tallas disponibles." o "Solo queda la talla 43. Tócala si es la tuya.".
+    3. Si todo está elegido, confirma y avanza: "Elegiste talla 43, color Negro. Si está bien, toca Agregar al carrito." (Comprar ahora solo si es lo único a la vista), con el botón chico **Cambiar talla**.
+    4. Si no se ven ni las tallas ni los botones: "Las tallas están más abajo. Baja un poco la pantalla." con el botón grande **⬇ Bajar por mí**.
+    5. "¿Esto es seguro?" en la ficha responde por la tienda visible ("Es Tienda oficial Lippi…") y da el paso siguiente.
+    6. Si dos toques seguidos dan el mismo paso, agrega dónde está y de qué color es el botón.
+  - **Nunca marca fuera del producto:** la barra de abajo (Inicio, Categorías, Carrito, Videos, Más), los íconos de arriba (volver, buscar, compartir, WhatsApp) y la publicidad no se resaltan. Si una regla o la IA los elige, o el nodo no calza con la frase, se orienta a bajar.
+  - **Bajar por mí:** desplaza la lista más grande (ACTION_SCROLL_FORWARD) o, si no se puede, hace un deslizamiento suave en el centro (60 % del alto, 400 ms). A los 700 ms vuelve a mirar sola y da el paso siguiente. Hasta 3 veces; después: "No encuentro las tallas. Baja tú un poco más y toca AYUDA.". Por eso el servicio declara `canPerformGestures`.
   - En la ficha con los botones más abajo dice "Baja un poco la pantalla para ver las tallas y el botón Agregar al carrito." con **⬇ Bajar por mí**, que solo desplaza la página (ACTION_SCROLL_FORWARD). Nunca toca ni compra.
   - Precios: "$ 37.990", "$" y "37.990" en nodos separados, o una descripción con "pesos". Resultados: también por "vendidos", "cuotas", "OFERTA", "Envío gratis", "Llega gratis", "Filtros", los chips "Género" y "Talla" o varios botones de carrito chicos.
   7. **Borrado:** se reciclan los nodos y se liberan el Bitmap y el HardwareBuffer. No se escribe nada a disco ni a los registros. Las métricas cuentan capturas tomadas, borradas y guardadas (siempre 0).

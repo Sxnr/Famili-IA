@@ -34,7 +34,11 @@ data class Nodo(
     /** false: existe en la ventana pero está fuera de la pantalla (p. ej. más abajo). Nunca se resalta. */
     val visible: Boolean = true,
     /** La lista o página se puede desplazar (para "Bajar por mí"). */
-    val desplazable: Boolean = false
+    val desplazable: Boolean = false,
+    /** isSelected() o isChecked(): la opción está marcada (p. ej. la talla elegida). */
+    val seleccionado: Boolean = false,
+    /** stateDescription ("Seleccionado"), ya enmascarado. */
+    val estado: String = ""
 ) {
     /** Todo lo legible del nodo, para buscar palabras. */
     val todo: String get() = listOf(texto, descripcion, pista).filter { it.isNotBlank() }.joinToString(" ")
@@ -85,5 +89,14 @@ data class Resultado(
     val valores: Map<String, String> = emptyMap(),
     val evitar: List<Caja> = emptyList(),
     val cajaBuscador: Caja? = null,
-    val accion: Accion = Accion.TOCAR
+    val accion: Accion = Accion.TOCAR,
+    /** Ficha: el grupo de tallas (para "Cambiar talla") y cada opción (para la memoria de toques). */
+    val cajaTallas: Caja? = null,
+    val opcionesTalla: List<Caja> = emptyList(),
+    /** Ficha: título del producto (la memoria de la sesión es por ficha). */
+    val titulo: String? = null,
+    /** Ficha: lo ya elegido ("talla 43, color Negro"), para el diagnóstico. */
+    val resumen: String = "",
+    /** Frase (plantilla) que va ANTES de la instrucción, p. ej. la respuesta de "¿Esto es seguro?". */
+    val antesId: String? = null
 )

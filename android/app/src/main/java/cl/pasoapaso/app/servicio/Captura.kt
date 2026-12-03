@@ -74,7 +74,9 @@ object Captura {
                             caja = Caja(caja.left, caja.top, caja.right, caja.bottom),
                             idClicable = idClicable,
                             visible = visible,
-                            desplazable = desplazable
+                            desplazable = desplazable,
+                            seleccionado = nodo.isSelected || (nodo.isCheckable && nodo.isChecked),
+                            estado = Enmascarador.enmascararTexto(nodo.stateDescription?.toString().orEmpty().take(40))
                         )
                     )
                 }

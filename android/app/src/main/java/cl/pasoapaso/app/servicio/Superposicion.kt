@@ -49,6 +49,8 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         fun desplazarPorMi(haciaAbajo: Boolean)
         /** Respuesta a "¿Qué ves ahora?": productos / producto / carrito / pago. */
         fun alElegirVes(clave: String)
+        /** Vuelve a marcar el grupo de tallas. */
+        fun cambiarTalla()
         fun alTocarFuera()
     }
 
@@ -273,7 +275,7 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
     fun mostrarInstruccion(
         texto: String, caja: Caja?, tono: Tono = Tono.ASISTENTE, extras: List<String> = emptyList(),
         conCambiar: Boolean = true, conFamiliar: Boolean = false, conBuscar: Boolean = false, evitar: List<Caja> = emptyList(),
-        desplazar: Boolean? = null
+        desplazar: Boolean? = null, conCambiarTalla: Boolean = false
     ) {
         cancelarPendiente()
         val alerta = tono == Tono.ALERTA
@@ -285,15 +287,21 @@ class Superposicion(private val contexto: Context, private val prefs: Preferenci
         val cuerpo = if (alerta) sinCuidado(texto) else texto
         contenido.addView(Piezas.mensaje(contexto, cuerpo, letra).also { mensajePrincipal = it }, separado(if (alerta) 2 else 8))
         extras.forEach { contenido.addView(Piezas.mensaje(contexto, "• $it", letra, 16f, 2), separado(4)) }
+        // "Bajar por mí" es el botón PRINCIPAL de la burbuja (grande), no solo un control chico
+        if (desplazar != null && !alerta) {
+            val etiqueta = (if (desplazar) "⬇  " else "⬆  ") + Frases.texto(if (desplazar) "bajar_por_mi" else "subir_por_mi")
+            contenido.addView(Piezas.boton(contexto, etiqueta, BLANCO, AZUL, { acciones.desplazarPorMi(desplazar) }, 20f).apply {
+                minHeight = contexto.dpi(60); minimumHeight = contexto.dpi(60)
+            }, separado(12))
+        }
         val controles = ArrayList<View>()
         if (conBuscar && !alerta) controles += Piezas.control(contexto, "🔍", "Sí, buscar", tinta, letra, acciones::buscarObjetivo)
-        if (desplazar != null && !alerta) controles += Piezas.control(contexto, if (desplazar) "⬇" else "⬆",
-            Frases.texto(if (desplazar) "bajar_por_mi" else "subir_por_mi"), tinta, letra) { acciones.desplazarPorMi(desplazar) }
         controles += Piezas.control(contexto, "🔊", "Repetir", tinta, letra, acciones::repetir)
         if (!alerta) controles += Piezas.control(contexto, "?", "No entiendo", tinta, letra, acciones::noEntiendo)
         controles += Piezas.control(contexto, "✕", "Ocultar", tinta, letra, acciones::ocultar)
         if (conCambiar && !alerta) controles += Piezas.control(contexto, "↻", "Cambiar", tinta, letra, acciones::cambiarObjetivo)
         contenido.addView(Piezas.fila(contexto, *controles.toTypedArray()), separado(12))
+        if (conCambiarTalla && !alerta) contenido.addView(Piezas.secundario(contexto, Frases.texto("cambiar_talla"), letra, acciones::cambiarTalla), separado(6))
         // "Llamar a un familiar" ya no es respuesta: solo un botón chico tras 3 pedidos sin avance
         if (conFamiliar) contenido.addView(Piezas.secundario(contexto, "📞 Llamar a un familiar", letra, acciones::llamarFamiliar), separado(6))
         resaltar(caja, alerta)

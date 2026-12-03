@@ -2,6 +2,7 @@ package cl.pasoapaso.app.reglas
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,8 +10,8 @@ import org.junit.Test
 
 class MotorReglasTest {
 
-    private fun evaluar(nodos: List<Nodo>, peticion: Peticion = Peticion.COMPRAR, objetivo: String = "") =
-        MotorReglas.evaluar(Enmascarador.enmascarar(nodos), peticion, objetivo)
+    private fun evaluar(nodos: List<Nodo>, peticion: Peticion = Peticion.COMPRAR, objetivo: String = "", memoria: Map<String, String> = emptyMap()) =
+        MotorReglas.evaluar(Enmascarador.enmascarar(nodos), peticion, objetivo, memoria)
 
     @Test fun inicio_pide_tocar_el_buscador() {
         val r = evaluar(PantallasMl.inicio())
@@ -38,9 +39,9 @@ class MotorReglasTest {
     @Test fun producto_sin_talla_pide_la_talla() {
         val r = evaluar(PantallasMl.productoSinTalla())
         assertEquals(EstadoMl.PRODUCTO_VARIANTE, r.estado)
-        assertEquals("ml_elegir_talla", r.fraseId)
+        assertEquals("ml_toca_talla", r.fraseId)
         assertEquals("ml_elegir_explicacion", r.explicacionId)
-        assertEquals(Caja(40, 1480, 180, 1600), r.caja) // la primera opción, "38"
+        assertEquals(Caja(40, 1480, 340, 1600), r.caja) // el GRUPO de tallas (38 y 39)
     }
 
     @Test fun producto_con_talla_pide_agregar_al_carrito() {
@@ -48,6 +49,8 @@ class MotorReglasTest {
         assertEquals(EstadoMl.PRODUCTO_LISTO, r.estado)
         assertEquals("ml_producto_agregar", r.fraseId)
         assertEquals("agregar", r.nodoId)
+        assertEquals("ml_confirmar_agregar", r.plantillaId)
+        assertEquals("talla 40", r.valores["elegido"])
     }
 
     @Test fun carrito_pide_continuar() {
@@ -82,8 +85,12 @@ class MotorReglasTest {
     }
 
     @Test fun esto_es_seguro_sin_senales_pasa_a_la_capa_2() {
+        assertEquals(TipoResultado.SIN_RESOLVER, evaluar(PantallasMl.pantallaTranquila(), Peticion.SEGURIDAD).tipo)
+        // En una ficha sin señales raras: responde ("No veo nada raro…") y da el paso siguiente
         val r = evaluar(PantallasMl.productoConTalla(), Peticion.SEGURIDAD)
-        assertEquals(TipoResultado.SIN_RESOLVER, r.tipo)
+        assertEquals(TipoResultado.INSTRUCCION, r.tipo)
+        assertEquals("ml_seguro_ficha", r.antesId)
+        assertEquals("agregar", r.nodoId)
     }
 
     @Test fun pantalla_desconocida_pasa_a_la_capa_2() {
@@ -218,7 +225,7 @@ class MotorReglasTest {
         val r = evaluar(pantalla, objetivo = "zapatillas")
         assertEquals(TipoResultado.INSTRUCCION, r.tipo)
         assertEquals(EstadoMl.PRODUCTO_BAJAR, r.estado)
-        assertEquals("ml_producto_bajar", r.fraseId)
+        assertEquals("ml_tallas_abajo", r.fraseId)
         assertEquals(Accion.BAJAR, r.accion)
         assertEquals("paginaFicha", r.nodoId)
         assertNull(r.caja)
@@ -231,6 +238,80 @@ class MotorReglasTest {
         val visible = PantallasMl.fichaRealBotonesAbajo().map { it.copy(visible = true) }
         val r = evaluar(visible, objetivo = "zapatillas")
         assertEquals(EstadoMl.PRODUCTO_VARIANTE, r.estado)
-        assertEquals("ml_elegir_talla", r.fraseId)
+        assertEquals("ml_toca_talla", r.fraseId)
+        assertEquals("ml_talla_unica", r.plantillaId)
+        assertEquals("40", r.valores["talla"])
+    }
+
+    // ---------- v4: ficha real de Lippi ----------
+
+    @Test fun a_color_elegido_y_talla_por_elegir_pide_la_talla_y_nunca_categorias() {
+        val r = evaluar(PantallasMl.fichaLippi(), objetivo = "zapatilla")
+        assertEquals(EstadoMl.PRODUCTO_VARIANTE, r.estado)
+        assertEquals("ml_toca_talla", r.fraseId)
+        assertEquals("ml_talla_unica", r.plantillaId) // "Solo queda la talla 43…"
+        assertEquals("43", r.valores["talla"])
+        assertEquals("t43", r.nodoId)
+        assertNotEquals("categorias", r.nodoId)
+        assertEquals(Caja(40, 1680, 300, 1800), r.caja)
+        assertTrue(r.resumen.contains("color Negro"))
+    }
+
+    @Test fun b_talla_43_y_boton_visible_confirma_y_marca_agregar() {
+        val r = evaluar(PantallasMl.fichaLippi(talla = "43", conBoton = true), objetivo = "zapatilla")
+        assertEquals(EstadoMl.PRODUCTO_LISTO, r.estado)
+        assertEquals("agregarLippi", r.nodoId)
+        assertEquals("ml_confirmar_agregar", r.plantillaId)
+        assertEquals("talla 43, color Negro", r.valores["elegido"])
+        assertEquals(Caja(40, 1680, 300, 1800), r.cajaTallas) // para "Cambiar talla"
+    }
+
+    @Test fun c_talla_elige_pero_opcion_marcada_es_igual_que_elegida() {
+        val r = evaluar(PantallasMl.fichaLippi(seleccionada = true, conBoton = true), objetivo = "zapatilla")
+        assertEquals("agregarLippi", r.nodoId)
+        assertEquals("talla 43, color Negro", r.valores["elegido"])
+    }
+
+    @Test fun d_memoria_del_toque_en_43_aunque_la_etiqueta_no_cambie() {
+        val r = evaluar(PantallasMl.fichaLippi(conBoton = true), objetivo = "zapatilla", memoria = mapOf("talla" to "43"))
+        assertEquals("agregarLippi", r.nodoId)
+        assertEquals("talla 43, color Negro", r.valores["elegido"])
+        // sin memoria, la talla sigue pendiente
+        assertEquals("ml_toca_talla", evaluar(PantallasMl.fichaLippi(conBoton = true), objetivo = "zapatilla").fraseId)
+    }
+
+    @Test fun e_ficha_sin_talla_ni_botones_ofrece_bajar_por_mi() {
+        val r = evaluar(PantallasMl.fichaSoloArriba(), objetivo = "zapatilla")
+        assertEquals(EstadoMl.PRODUCTO_BAJAR, r.estado)
+        assertEquals("ml_tallas_abajo", r.fraseId)
+        assertEquals(Accion.BAJAR, r.accion)
+        assertEquals("paginaArriba", r.nodoId)
+        assertNull(r.caja)
+    }
+
+    @Test fun solo_comprar_ahora_visible_lo_menciona() {
+        val pantalla = PantallasMl.fichaLippi(talla = "43", conBoton = true).filter { !it.todo.contains("Agregar") }
+        val r = evaluar(pantalla, objetivo = "zapatilla")
+        assertEquals("ml_confirmar_comprar", r.plantillaId)
+    }
+
+    @Test fun esto_es_seguro_en_la_ficha_responde_por_la_tienda_y_da_el_paso() {
+        val r = evaluar(PantallasMl.fichaLippi(talla = "43", conBoton = true), Peticion.SEGURIDAD, objetivo = "zapatilla")
+        assertEquals(TipoResultado.INSTRUCCION, r.tipo)
+        assertEquals("ml_seguro_tienda", r.antesId)
+        assertEquals("Tienda oficial Lippi", r.valores["vendedor"])
+        assertEquals("agregarLippi", r.nodoId)
+    }
+
+    @Test fun la_barra_de_abajo_es_navegacion() {
+        val pantalla = PantallasMl.fichaLippi()
+        val categorias = pantalla.first { it.id == "categorias" }
+        assertTrue(Ficha.esNavegacion(categorias, pantalla))
+        assertFalse(Ficha.esNavegacion(pantalla.first { it.id == "t43" }, pantalla))
+        assertTrue(Ficha.esOpcionTalla("43 / 43 CL"))
+        assertTrue(Ficha.esOpcionTalla("M"))
+        assertFalse(Ficha.esOpcionTalla("Categorías"))
+        assertTrue(Ficha.esRopaOCalzado("zapatilla"))
+        assertFalse(Ficha.esRopaOCalzado("tetera"))
     }
 }

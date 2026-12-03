@@ -13,6 +13,7 @@
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
+    android:canPerformGestures="true"
     android:notificationTimeout="300"
     android:packageNames="@string/paquetes_permitidos"
     android:settingsActivity="cl.pasoapaso.app.ui.MainActivity" />

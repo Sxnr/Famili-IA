@@ -7,9 +7,9 @@ object PantallasMl {
         texto: String = "", desc: String = "", pista: String = "", idVista: String = "", clicable: Boolean = false,
         editable: Boolean = false, enfocado: Boolean = false, clave: Boolean = false,
         caja: Caja = Caja(0, 0, 100, 100), padre: String? = null, id: String = "n${++siguiente}",
-        visible: Boolean = true, desplazable: Boolean = false
+        visible: Boolean = true, desplazable: Boolean = false, seleccionado: Boolean = false
     ) = Nodo(id, texto, desc, pista, idVista, if (editable) "android.widget.EditText" else "android.widget.TextView",
-        clicable, editable, enfocado, clave, caja, padre ?: if (clicable) id else null, visible, desplazable)
+        clicable, editable, enfocado, clave, caja, padre ?: if (clicable) id else null, visible, desplazable, seleccionado)
 
     fun inicio() = listOf(
         n(texto = "Buscar en Mercado Libre", idVista = "com.mercadolibre:id/search_bar", clicable = true, caja = Caja(40, 120, 900, 220)),
@@ -201,4 +201,52 @@ object PantallasMl {
         n(texto = "Medios de pago", caja = Caja(40, 3000, 600, 3060), visible = false),
         n(id = "agregarAbajo", texto = "Agregar al carrito", clicable = true, caja = Caja(40, 2800, 1040, 2910), visible = false)
     )
+
+    /** Barra de abajo de Mercado Libre (nunca se resalta). */
+    private fun barraDeAbajo() = listOf(
+        n(texto = "Inicio", clicable = true, caja = Caja(0, 2200, 216, 2340)),
+        n(id = "categorias", texto = "Categorías", clicable = true, caja = Caja(216, 2200, 432, 2340)),
+        n(texto = "Carrito", clicable = true, caja = Caja(432, 2200, 648, 2340)),
+        n(texto = "Videos", clicable = true, caja = Caja(648, 2200, 864, 2340)),
+        n(texto = "Más", clicable = true, caja = Caja(864, 2200, 1080, 2340))
+    )
+
+    /**
+     * Real (dic. 2026): ficha "Zapatilla Hombre Light Knit Negro Lippi". El color ya está elegido
+     * en dos nodos ("Color y Diseño:" + "Negro"), la talla dice "Elige" y hay una sola opción.
+     */
+    fun fichaLippi(talla: String = "Elige", seleccionada: Boolean = false, conBoton: Boolean = false) = listOf(
+        n(desc = "Volver", clicable = true, caja = Caja(0, 110, 120, 230)),
+        n(desc = "Buscar", clicable = true, caja = Caja(700, 110, 820, 230)),
+        n(desc = "Compartir", clicable = true, caja = Caja(830, 110, 950, 230)),
+        n(texto = "Tienda oficial Lippi", clicable = true, caja = Caja(40, 250, 600, 300)),
+        n(texto = "Zapatilla Hombre Light Knit Negro Lippi", caja = Caja(40, 320, 1040, 420)),
+        n(texto = "1 / 6", caja = Caja(40, 440, 160, 490)),
+        n(texto = "$", caja = Caja(40, 1100, 80, 1180)),
+        n(texto = "59.990", caja = Caja(82, 1100, 400, 1180)),
+        n(texto = "Mismo precio en 6 cuotas de $ 9.998", caja = Caja(40, 1190, 900, 1240)),
+        n(texto = "Color y Diseño:", caja = Caja(40, 1300, 330, 1360)),
+        n(texto = "Negro", caja = Caja(340, 1300, 520, 1360)),
+        n(desc = "Negro", clicable = true, caja = Caja(40, 1380, 200, 1540), seleccionado = true),
+        n(texto = "Talla: $talla", caja = Caja(40, 1600, 600, 1660)),
+        n(id = "t43", texto = "43 / 43 CL", clicable = true, caja = Caja(40, 1680, 300, 1800), seleccionado = seleccionada),
+        n(id = "paginaLippi", desplazable = true, caja = Caja(0, 240, 1080, 2190))
+    ) + (if (conBoton) listOf(
+        n(texto = "Comprar ahora", clicable = true, caja = Caja(40, 1880, 1040, 1990)),
+        n(id = "agregarLippi", texto = "Agregar al carrito", clicable = true, caja = Caja(40, 2010, 1040, 2120))
+    ) else emptyList()) + barraDeAbajo()
+
+    /** Ficha arriba del todo: ni talla ni botones a la vista (están más abajo). */
+    fun fichaSoloArriba() = listOf(
+        n(desc = "Volver", clicable = true, caja = Caja(0, 110, 120, 230)),
+        n(desc = "Compartir", clicable = true, caja = Caja(830, 110, 950, 230)),
+        n(texto = "Tienda oficial Lippi", clicable = true, caja = Caja(40, 250, 600, 300)),
+        n(texto = "Zapatilla Hombre Light Knit Negro Lippi", caja = Caja(40, 320, 1040, 420)),
+        n(texto = "1 / 6", caja = Caja(40, 440, 160, 490)),
+        n(desc = "Imagen del producto", caja = Caja(0, 430, 1080, 1700)),
+        n(texto = "$", caja = Caja(40, 1750, 80, 1830)),
+        n(texto = "59.990", caja = Caja(82, 1750, 400, 1830)),
+        n(texto = "Mismo precio en 6 cuotas de $ 9.998", caja = Caja(40, 1840, 900, 1890)),
+        n(id = "paginaArriba", desplazable = true, caja = Caja(0, 240, 1080, 2190))
+    ) + barraDeAbajo()
 }

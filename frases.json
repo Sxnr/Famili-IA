@@ -326,6 +326,50 @@
       "texto": "La flecha está arriba a la izquierda. Te lleva a la pantalla anterior, no se pierde nada."
     },
     {
+      "id": "ml_toca_talla",
+      "texto": "Toca tu talla. Aquí están las tallas disponibles."
+    },
+    {
+      "id": "ml_talla_unica",
+      "texto": "Solo queda la talla {talla}. Tócala si es la tuya."
+    },
+    {
+      "id": "ml_confirmar_agregar",
+      "texto": "Elegiste {elegido}. Si está bien, toca Agregar al carrito."
+    },
+    {
+      "id": "ml_confirmar_comprar",
+      "texto": "Elegiste {elegido}. Si está bien, toca Comprar ahora."
+    },
+    {
+      "id": "ml_si_esta_bien_agregar",
+      "texto": "Si está bien, toca Agregar al carrito."
+    },
+    {
+      "id": "cambiar_talla",
+      "texto": "Cambiar talla"
+    },
+    {
+      "id": "ml_tallas_abajo",
+      "texto": "Las tallas están más abajo. Baja un poco la pantalla."
+    },
+    {
+      "id": "ml_no_encuentro_tallas",
+      "texto": "No encuentro las tallas. Baja tú un poco más y toca AYUDA."
+    },
+    {
+      "id": "ml_seguro_tienda",
+      "texto": "Es {vendedor}, y la compra queda protegida dentro de Mercado Libre."
+    },
+    {
+      "id": "ml_seguro_ficha",
+      "texto": "No veo nada raro en esta publicación. Paga siempre dentro de Mercado Libre."
+    },
+    {
+      "id": "ml_mas_concreto",
+      "texto": "Mira el borde azul: {donde}."
+    },
+    {
       "id": "ml_elegir_talla",
       "texto": "Primero elige tu talla."
     },

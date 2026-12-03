@@ -20,6 +20,7 @@ import cl.pasoapaso.app.reglas.Accion
 import cl.pasoapaso.app.reglas.Caja
 import cl.pasoapaso.app.reglas.MotorReglas
 import cl.pasoapaso.app.reglas.EstadoMl
+import cl.pasoapaso.app.reglas.Ficha
 import cl.pasoapaso.app.reglas.Nodo
 import cl.pasoapaso.app.reglas.Objetivo
 import cl.pasoapaso.app.reglas.Peticion
@@ -63,6 +64,16 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     private var ultimaFirma = 0
     /** Solo en modo diagnóstico, y solo hasta mostrar la próxima burbuja. */
     private var diagTextos: String? = null
+    /** Ficha actual (título) y lo que la persona tocó en ella: tipo → texto ("talla" → "43"). */
+    private var tituloFicha: String? = null
+    private val memoria = HashMap<String, String>()
+    private var opcionesTalla: List<Caja> = emptyList()
+    private var cajaTallas: Caja? = null
+    /** Veces seguidas que se tocó "Bajar por mí" sin que aparezca lo buscado. */
+    private var bajadas = 0
+    /** El último paso dicho (para no repetirlo igual). */
+    private var ultimoPaso: String? = null
+    private var ultimaPeticion: Peticion = Peticion.COMPRAR
 
     private val vigilar = object : Runnable {
         override fun run() {
@@ -99,15 +110,28 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
                 if (ahora - ultimaReubicacion > REUBICAR_CADA_MS) { ultimaReubicacion = ahora; reubicarBoton() }
             }
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                // Tocó otro lugar mientras había una instrucción: vibración suave (si está activada)
-                val objetivo = superposicion.objetivoActual ?: return
                 val fuente = evento.source ?: return
                 val r = Rect()
                 fuente.getBoundsInScreen(r)
+                recordarTalla(fuente, r)
                 reciclar(fuente)
+                // Tocó otro lugar mientras había una instrucción: vibración suave (si está activada)
+                val objetivo = superposicion.objetivoActual ?: return
                 if (!Rect.intersects(r, Rect(objetivo.izquierda, objetivo.arriba, objetivo.derecha, objetivo.abajo))) vibrar(VIBRACION_ERROR)
             }
         }
+    }
+
+    /**
+     * Memoria de la sesión: si la persona tocó una talla en ESTA ficha, se recuerda su texto
+     * ("43") aunque Mercado Libre no actualice la etiqueta. Solo el texto de la opción.
+     */
+    private fun recordarTalla(fuente: AccessibilityNodeInfo, r: Rect) {
+        if (tituloFicha == null) return
+        val texto = (fuente.text ?: fuente.contentDescription)?.toString()?.trim().orEmpty()
+        if (!Ficha.esOpcionTalla(texto)) return
+        val enGrupo = opcionesTalla.isEmpty() || opcionesTalla.any { Rect.intersects(r, Rect(it.izquierda, it.arriba, it.derecha, it.abajo)) }
+        if (enGrupo) memoria["talla"] = Ficha.valorTalla(texto).take(12)
     }
 
     override fun onInterrupt() { if (::voz.isInitialized) voz.detener() }
@@ -167,6 +191,7 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
 
     override fun alTocarAyuda() {
         if (analizando) return
+        bajadas = 0
         prefs.sumar(Preferencias.M_AYUDAS)
         voz.detener()
         voz.lenta = prefs.vozLenta
@@ -247,8 +272,16 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         diagTextos = if (prefs.diagnostico) nodos.filter { it.visible && it.todo.isNotBlank() }.take(15)
             .joinToString("\n") { "· " + it.todo.replace('\n', ' ').take(38) } else null
 
-        // d. CAPA 1: reglas locales
-        val resultado = MotorReglas.evaluar(nodos, peticion, prefs.objetivo)
+        // d. CAPA 1: reglas locales (con la memoria de esta ficha)
+        ultimaPeticion = peticion
+        val titulo = Ficha.titulo(nodos)
+        if (titulo != tituloFicha) { memoria.clear(); opcionesTalla = emptyList(); cajaTallas = null }
+        val resultado = MotorReglas.evaluar(nodos, peticion, prefs.objetivo, memoria)
+        val enFicha = resultado.estado in setOf(EstadoMl.PRODUCTO_VARIANTE, EstadoMl.PRODUCTO_LISTO, EstadoMl.PRODUCTO_BAJAR)
+        tituloFicha = if (enFicha) titulo else null
+        if (!enFicha) memoria.clear()
+        if (resultado.opcionesTalla.isNotEmpty()) { opcionesTalla = resultado.opcionesTalla; cajaTallas = resultado.cajaTallas }
+        if (resultado.accion != Accion.BAJAR) bajadas = 0
         val estado = resultado.estado.name.lowercase()
         when (resultado.tipo) {
             TipoResultado.PAUSA_PAGO -> { nodos = null; borrar(); terminar(inicio) { fuente("reglas", estado); mostrarPausa(resultado.evitar) } }
@@ -311,8 +344,11 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         if (r == null || r.tipoMensaje == "no_veo_bien") { orientar(nodos, estado); return }
         fuente(r.fuente, estado)
         if (r.tipoMensaje == "alerta_estafa") { mostrarAlerta(r.texto, MotorReglas.REGLAS, null); return }
-        // Solo se resalta algo que se ve en la pantalla
+        // Solo se resalta algo que se ve, que es del producto (no la barra de abajo) y que calza con la frase
         val nodo = nodos.firstOrNull { it.id == r.nodoId && it.visible }
+        if (nodo != null && (Ficha.esNavegacion(nodo, nodos) || !Ficha.coincideConFrase(r.texto, nodo, nodos))) {
+            orientar(nodos, estado); return
+        }
         val caja: Caja? = when (r.accion) {
             Accion.BAJAR, Accion.SUBIR, Accion.ATRAS -> null
             Accion.ESCRIBIR -> nodo?.caja ?: nodos.firstOrNull { it.visible && esBuscador(it) }?.caja
@@ -334,22 +370,68 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
     private fun mostrarResultado(r: Resultado) {
         explicacionActual = r.explicacionId
         cajaBuscador = r.cajaBuscador
-        superposicion.diagnostico = diagnostico(r.estado.name.lowercase(), "reglas")
+        superposicion.diagnostico = diagnostico(r.estado.name.lowercase(), "reglas" + if (r.resumen.isNotBlank()) " · elegido: ${r.resumen}" else "")
         val conBuscar = r.estado == EstadoMl.BUSQUEDA_DISTINTA
         val desplazar = when (r.accion) { Accion.BAJAR -> true; Accion.SUBIR -> false; else -> null }
+        val conCambiarTalla = r.estado == EstadoMl.PRODUCTO_LISTO && cajaTallas != null
+        // Varias bajadas sin que aparezcan las tallas: que la persona baje un poco más
+        if (r.accion == Accion.BAJAR && bajadas >= MAX_BAJADAS) {
+            bajadas = 0
+            mostrarFraseCon("ml_no_encuentro_tallas", "ml_bajar_explicacion")
+            return
+        }
+        val paso = r.plantillaId ?: r.fraseId
+        val repetido = paso != null && paso == ultimoPaso && pedidosSinAvance >= 2
+        ultimoPaso = paso
         val plantilla = r.plantillaId
-        if (plantilla != null) {
-            val texto = Objetivo.rellenar(Frases.texto(plantilla), r.valores)
+        val antes = r.antesId?.let { Objetivo.rellenar(Frases.texto(it), r.valores) + " " }.orEmpty()
+        val concreto = if (repetido && r.caja != null) " " + Objetivo.rellenar(Frases.texto("ml_mas_concreto"), mapOf("donde" to dondeEsta(r))) else ""
+        if (plantilla != null || antes.isNotEmpty() || concreto.isNotEmpty()) {
+            val base = if (plantilla != null) Objetivo.rellenar(Frases.texto(plantilla), r.valores) else Frases.texto(r.fraseId!!)
+            val texto = antes + base + concreto
             fraseActual = null; textoActual = texto
             superposicion.mostrarInstruccion(texto, if (conBuscar) null else r.caja, conBuscar = conBuscar,
-                conFamiliar = sinAvance(), desplazar = desplazar)
+                conFamiliar = sinAvance(), desplazar = desplazar, conCambiarTalla = conCambiarTalla)
             voz.lenta = prefs.vozLenta
-            voz.decir(Voz.Parte.Texto(texto))
+            voz.decir(Voz.Parte.Texto(texto)) // con valores (talla, color): la voz del teléfono
         } else {
             fraseActual = r.fraseId; textoActual = null
-            superposicion.mostrarInstruccion(Frases.texto(r.fraseId!!), r.caja, conFamiliar = sinAvance(), desplazar = desplazar)
+            superposicion.mostrarInstruccion(Frases.texto(r.fraseId!!), r.caja, conFamiliar = sinAvance(), desplazar = desplazar,
+                conCambiarTalla = conCambiarTalla)
             decir(r.fraseId)
         }
+    }
+
+    /** "es el botón celeste, abajo de la pantalla": posición y color, para no repetir igual. */
+    private fun dondeEsta(r: Resultado): String {
+        val caja = r.caja ?: return "en la pantalla"
+        val alto = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val ancho = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val centroY = (caja.arriba + caja.abajo) / 2
+        val vertical = when { centroY < alto / 3 -> "arriba"; centroY > alto * 2 / 3 -> "abajo"; else -> "al medio" }
+        val lado = when {
+            caja.ancho > ancho * 0.6 -> ""
+            (caja.izquierda + caja.derecha) / 2 < ancho / 3 -> " a la izquierda"
+            (caja.izquierda + caja.derecha) / 2 > ancho * 2 / 3 -> " a la derecha"
+            else -> ""
+        }
+        val que = when (r.fraseId) {
+            "ml_producto_agregar" -> "es el botón celeste que dice Agregar al carrito, "
+            "ml_producto_comprar" -> "es el botón azul que dice Comprar ahora, "
+            "ml_toca_talla" -> "son los cuadritos con números, "
+            else -> ""
+        }
+        return "$que$vertical$lado de la pantalla"
+    }
+
+    /** "Cambiar talla": vuelve a marcar el grupo de tallas. */
+    override fun cambiarTalla() {
+        voz.detener()
+        memoria.remove("talla")
+        superposicion.persona = Frases.texto("cambiar_talla")
+        fraseActual = "ml_toca_talla"; textoActual = null; explicacionActual = "ml_elegir_explicacion"
+        superposicion.mostrarInstruccion(Frases.texto("ml_toca_talla"), cajaTallas)
+        decir("ml_toca_talla")
     }
 
     /** "Sí, buscar": marca la barra de búsqueda y dice qué escribir (la persona lo escribe). */
@@ -418,10 +500,20 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         }
     }
 
-    /** "Bajar por mí" / "Subir por mí": SOLO desplaza la lista principal. Nunca toca ni compra. */
+    /**
+     * "Bajar por mí" / "Subir por mí": SOLO desplaza (nunca toca ni compra). Primero la lista
+     * desplazable más grande; si no hay o falla, un deslizamiento suave en el centro. Como la
+     * persona tocó el botón, a los 700 ms vuelve a mirar (una captura nueva que se borra igual).
+     */
     override fun desplazarPorMi(haciaAbajo: Boolean) {
         voz.detener()
         superposicion.ocultarBurbuja()
+        if (haciaAbajo && bajadas >= MAX_BAJADAS) {
+            bajadas = 0
+            mostrarFraseCon("ml_no_encuentro_tallas", "ml_bajar_explicacion")
+            return
+        }
+        if (haciaAbajo) bajadas++
         val raiz = raizDeLaApp()
         val hecho = raiz?.let { r ->
             val lista = desplazableMayor(r)
@@ -431,9 +523,33 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
             lista?.let(::reciclar)
             ok
         } ?: false
-        principal.postDelayed({
-            superposicion.mostrarBreve(Frases.texto(if (hecho) "ml_bajado" else "ml_bajar_tu"))
-        }, 450)
+        val seguir = { principal.postDelayed({ analizar(ultimaPeticion) }, ESPERA_TRAS_BAJAR_MS) }
+        if (hecho) { seguir(); return }
+        if (!deslizar(haciaAbajo) { seguir() }) {
+            principal.postDelayed({ superposicion.mostrarBreve(Frases.texto("ml_bajar_tu")) }, 300)
+        }
+    }
+
+    /** Deslizamiento vertical suave (60 % del alto, 400 ms) en el centro de la pantalla. */
+    private fun deslizar(haciaAbajo: Boolean, alTerminar: () -> Unit): Boolean {
+        val metricas = resources.displayMetrics
+        val x = metricas.widthPixels / 2f
+        val abajo = metricas.heightPixels * 0.8f
+        val arriba = metricas.heightPixels * 0.2f
+        val camino = android.graphics.Path().apply {
+            if (haciaAbajo) { moveTo(x, abajo); lineTo(x, arriba) } else { moveTo(x, arriba); lineTo(x, abajo) }
+        }
+        val gesto = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(camino, 0, 400))
+            .build()
+        return try {
+            dispatchGesture(gesto, object : GestureResultCallback() {
+                override fun onCompleted(descripcion: android.accessibilityservice.GestureDescription?) { alTerminar() }
+                override fun onCancelled(descripcion: android.accessibilityservice.GestureDescription?) {
+                    superposicion.mostrarBreve(Frases.texto("ml_bajar_tu"))
+                }
+            }, null)
+        } catch (error: Exception) { false }
     }
 
     /** La lista o página desplazable más grande que se ve (se busca en vivo, no se guarda). */
@@ -619,6 +735,9 @@ class PasoAPasoService : AccessibilityService(), Superposicion.Acciones {
         const val INTERVALO_VIGILANCIA_MS = 1000L
         const val REUBICAR_CADA_MS = 800L
         const val ESPERA_TRAS_BURBUJA_MS = 350L
+        /** Tras "Bajar por mí", se espera que la pantalla se quede quieta antes de volver a mirar. */
+        const val ESPERA_TRAS_BAJAR_MS = 700L
+        const val MAX_BAJADAS = 3
         /** Lo que tarda en cerrarse PedirActivity y volver Mercado Libre. */
         const val ESPERA_TRAS_PEDIDO_MS = 550L
         /** Los puntitos "escribiendo…" se ven entre 0,6 y 0,9 s. */
