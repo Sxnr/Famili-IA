@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Pruebas de /api/ayuda-texto y del control de origen compartido (node --test, sin red real).
- * Correr: node --test pruebas-api/
+ * Correr: node --test tests/api/ayuda-texto.prueba.js
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,9 +9,9 @@ const { Readable } = require('node:stream');
 
 process.env.CLAVE_TEXTO = 'clave-de-prueba';
 delete process.env.GEMINI_API_KEY;
-const handler = require('../api/ayuda-texto');
-const { validarConsultaTexto, enmascarar, SISTEMA_TEXTO } = require('../api/_texto');
-const { origenPermitido } = require('../api/_http');
+const handler = require('../../api/ayuda-texto');
+const { validarConsultaTexto, enmascarar, SISTEMA_TEXTO } = require('../../api/_texto');
+const { origenPermitido } = require('../../api/_http');
 
 function pedido(cuerpo, cabeceras = { 'x-paso-a-paso': 'android' }, metodo = 'POST') {
   const texto = typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo);

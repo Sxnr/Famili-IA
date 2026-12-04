@@ -1,11 +1,13 @@
 {
-  "name": "paso-a-paso",
+  "name": "famili-ia",
   "version": "1.0.0",
   "private": true,
-  "description": "Famili-IA (Paso a Paso): asistente para que personas mayores compren solas en tiendas online.",
+  "description": "Famili-IA (Paso a Paso): asistente con IA para que las personas mayores compren solas por internet. PWA + app Android.",
   "scripts": {
     "test": "playwright test",
-    "test:api": "node --test pruebas-api/ayuda-texto.prueba.js"
+    "test:e2e": "playwright test",
+    "test:api": "node --test tests/api/ayuda-texto.prueba.js",
+    "qr": "node scripts/generar-qr.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
@@ -13,5 +15,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0"
+  },
+  "homepage": "https://hackaton-three-psi.vercel.app/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sxnr/Famili-IA.git"
   }
 }

@@ -9,7 +9,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const RAIZ = path.resolve(__dirname, '..');
+const RAIZ = path.resolve(__dirname, '..', '..');
 const URL_APP = 'file://' + path.join(RAIZ, 'index.html');
 const URL_IA = 'https://ia.prueba.local/ayuda';
 

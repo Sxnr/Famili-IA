@@ -71,7 +71,7 @@ Después haz **Redeploy**. Ten en cuenta:
 
 - La clave **nunca** va en el repo ni en la APK.
 - Si el proveedor retira un modelo, cambia solo `MODELO_TEXTO`.
-- **Capa 3 (con imagen):** usa `/api/ayuda`, que ya existe y lee `GEMINI_API_KEY` (ver README). Es el **último intento**, solo cuando las reglas y la IA de texto no resuelven y la pantalla no es de pago. Sigue siendo un toque = una captura, borrada al instante. Se apaga en Ajustes → "Mirar con imagen como último intento".
+- **Capa 3 (con imagen):** usa `/api/ayuda`, que ya existe y lee `GEMINI_API_KEY` (ver [docs/DESPLIEGUE.md](../docs/DESPLIEGUE.md)). Es el **último intento**, solo cuando las reglas y la IA de texto no resuelven y la pantalla no es de pago. Sigue siendo un toque = una captura, borrada al instante. Se apaga en Ajustes → "Mirar con imagen como último intento".
 - **Dominio:** la app llama a `https://hackaton-three-psi.vercel.app`. Si el tuyo es otro, cambia `pasoapaso.servidor` en `android/gradle.properties` y vuelve a correr el workflow.
 
 ## 5. Cómo funciona por dentro

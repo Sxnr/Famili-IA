@@ -8,10 +8,10 @@
  * POST, se guarda SOLO en memoria hasta que la app la pide (una vez) y nunca en caché.
  * Las llamadas a la IA (otro origen, POST) nunca pasan por la caché.
  */
-const VERSION = 'paso-a-paso-v12';
+const VERSION = 'paso-a-paso-v13';
 const ARCHIVOS = [
-  './', 'index.html', 'styles.css', 'config.js', 'app.js', 'guion.js', 'tiendas.js',
-  'privacidad.js', 'captura.js', 'ia.js', 'voz.js', 'frases.json', 'manifest.json', 'capturas-reales/guion.json',
+  './', 'index.html', 'src/styles.css', 'src/config.js', 'src/app.js', 'src/guion.js', 'src/tiendas.js',
+  'src/privacidad.js', 'src/captura.js', 'src/ia.js', 'src/voz.js', 'frases.json', 'manifest.json', 'capturas-reales/guion.json',
   'capturas-reales/01-inicio.jpg', 'capturas-reales/02-resultados.jpg', 'capturas-reales/03-producto.jpg',
   'capturas-reales/04-talla.jpg', 'capturas-reales/05-carrito.jpg', 'capturas-reales/06-pago.jpg',
   'marca/icono-192.png', 'marca/icono-512.png', 'marca/logo-vertical-recortado.png'
