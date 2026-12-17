@@ -23,6 +23,8 @@
   <img alt="Playwright" src="https://img.shields.io/badge/Playwright-e2e-2EAD33?logo=playwright&logoColor=white">
 </p>
 
+<p align="center"><sub>Proyecto de hackathon terminado (diciembre de 2026). La demo y la APK quedan publicadas como muestra; no está en desarrollo activo.</sub></p>
+
 <p align="center"><img src="docs/img/tienda-real.png" alt="Famili-IA guiando una compra en capturas reales de Mercado Libre: buscar, elegir, bajar a la talla, continuar y la pausa en el pago"></p>
 
 ---
@@ -164,7 +166,7 @@ Ninguna prueba llama a la IA real.
 - **[android/README.md](android/README.md):** compilar, instalar y activar la app Android, y cómo decide por dentro.
 - **[docs/one-pager.html](docs/one-pager.html):** resumen de una página para presentar el proyecto.
 
-## Próximos pasos
+## Si el proyecto siguiera
 
 - Probar con personas mayores reales y ajustar las frases según lo que entienden.
 - Sumar más tiendas con nuevos mapeadores (ya hay un ejemplo en `futuro/mercadosur.js`).
@@ -176,3 +178,7 @@ Ninguna prueba llama a la IA real.
 - Proyecto creado por **[Sxnr](https://github.com/Sxnr)** para una hackathon.
 - Voz **Daniela** (es_AR, Piper) por mathigatti, licencia CC BY-SA 4.0.
 - Las capturas de Mercado Libre se usan solo como demostración, con los datos personales difuminados. Mercado Libre es marca de sus dueños; este proyecto no está afiliado a ellos.
+
+## Licencia
+
+El código está bajo [MIT](LICENSE). La voz Daniela conserva su licencia CC BY-SA 4.0 y las capturas de Mercado Libre no quedan cubiertas por la licencia del proyecto.

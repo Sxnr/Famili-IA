@@ -2,6 +2,7 @@
   "name": "famili-ia",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Famili-IA (Paso a Paso): asistente con IA para que las personas mayores compren solas por internet. PWA + app Android.",
   "scripts": {
     "test": "playwright test",
