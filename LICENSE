@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Esta licencia cubre el código. No cubre:
-- la voz Daniela en audio/ y en android/ (Piper, por mathigatti), que mantiene su licencia CC BY-SA 4.0;
-- las capturas de Mercado Libre en capturas-reales/ y docs/img/, que se usan solo como demostración.
